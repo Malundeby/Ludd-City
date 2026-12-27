@@ -3,7 +3,7 @@ import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,c
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {GameSound} from './sound.js';
-import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater} from './transport.js';
+import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater,beginAutoLanding,cancelAutoLanding} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
 import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
@@ -91,7 +91,7 @@ const legs=[];for(const x of [-.23,.23])legs.push(mesh(box,mat('#34495c'),x,.72,
 const car=new THREE.Group();scene.add(car);mesh(box,mat('#c04d38'),0,.85,0,2.2,.85,4.4,car);mesh(box,mat('#456c81'),0,1.45,.15,1.75,.65,2.2,car);for(const x of [-1.08,1.08])for(const z of [-1.4,1.4]){const w=mesh(cylinder,mat('#303438'),x,.45,z,.46,.38,.46,car);w.rotation.z=Math.PI/2}
 const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainCarModel(true),coach=trainCarModel(),trainCars=[coach,coach.clone(true)];const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,...trainCars,cabin);
 let cabinX=0,cabinZ=0,toiletUsed=false;
-let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1;const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
+let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1,landingAirportSignature='';const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
 let scale=.75,quality='auto',mode='build',selected=null,pending=null,roadStart=null,angle=0,aim=new THREE.Vector3(-650,1,0),distance=180,yaw=.45,pitch=.92,actor={x:-650,z:5,heading:0,speed:0},orbit=0,lookPitch=.16,weather=0;
 const particleCount=140,particlePos=new Float32Array(particleCount*3),particleGeo=new THREE.BufferGeometry();
 for(let i=0;i<particleCount;i++){particlePos[i*3]=(i*37%101)-50;particlePos[i*3+1]=(i*17%81)-20;particlePos[i*3+2]=(i*73%101)-50}
@@ -167,13 +167,30 @@ function startVehicle(m){
  else if(m==='train'){const track=city.objects.find(o=>o.kind==='rail');if(!track)return false;trainState=makeCityTrain(track);status('Hold ↑ eller ↓ for å kjøre på skinnene.')}
  return true;
 }
+function updateLandingUI(){
+ const flying=airMode()&&aircraft&&!aircraft.crashed,landing=flying&&aircraft.landing;
+ const available=flying&&aircraft.started===6&&(!aircraft.ground||landing)&&runways.length>0;
+ $('land').hidden=!available;$('land').disabled=!!landing&&landing.phase==='rollout';
+ $('land').textContent=landing?(landing.phase==='rollout'?'Bremser på rullebanen …':'Avbryt landing'):'Land flyet';
+ $('landing-target').hidden=!available||runways.length<2||!!landing;
+ $('autopilot').disabled=!!landing;
+ if(landing)$('autopilot').textContent='Autopilot: lander';
+ const signature=runways.map(o=>o.id).join(',');
+ if(landingAirportSignature!==signature){landingAirportSignature=signature;const el=$('landing-airport'),old=el.value;el.replaceChildren(new Option('Nærmeste','nearest'));runways.forEach((o,i)=>el.append(new Option('Flyplass '+(i+1),String(o.id))));if([...el.options].some(o=>o.value===old))el.value=old}
+}
+$('land').onclick=()=>{
+ if(!airMode()||!aircraft||aircraft.crashed)return;
+ if(aircraft.landing){if(cancelAutoLanding(aircraft)){$('autopilot').textContent='Autopilot: av';updateLandingUI();status('Landingen er avbrutt. Du styrer selv.')}return}
+ const wanted=$('landing-airport').value,airport=runways.find(o=>String(o.id)===wanted)||[...runways].sort((a,b)=>Math.hypot(a.x-aircraft.x,a.z-aircraft.z)-Math.hypot(b.x-aircraft.x,b.z-aircraft.z))[0];
+ if(beginAutoLanding(aircraft,airport)){vehicleCamera=0;orbit=0;clearKeys();$('vehicle-camera').textContent='Kamera: ute';updateSwitches();status('Flyet lander automatisk på flyplassen.')}
+};
 function updateSwitches(){
  const visible=airMode()&&aircraft.started<6&&!aircraft.crashed;$('switches').hidden=!visible;
  if(airMode())for(const [i,b] of [...$('switches').children].entries()){b.disabled=i!==aircraft.started;b.classList.toggle('selected',i<aircraft.started)}
- $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);
+ $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);updateLandingUI();
 }
 for(const [i,label] of FLIGHT_BUTTONS.entries()){const b=document.createElement('button');b.textContent=(i+1)+' '+label;b.onclick=()=>{if(aircraftSwitch(aircraft,i)){updateSwitches();if(aircraft.started===6)status('Fly! Piler styrer. Gass gir fart.')}};$('switches').append(b)}
-$('autopilot').onclick=()=>{if(vehicleCamera===3)return;if(!aircraft||aircraft.started!==6||aircraft.crashed)return;aircraft.autopilot=!aircraft.autopilot;$('autopilot').textContent='Autopilot: '+(aircraft.autopilot?'på':'av')};
+$('autopilot').onclick=()=>{if(vehicleCamera===3)return;if(!aircraft||aircraft.started!==6||aircraft.crashed||aircraft.landing)return;aircraft.autopilot=!aircraft.autopilot;$('autopilot').textContent='Autopilot: '+(aircraft.autopilot?'på':'av')};
 $('rescue').onclick=()=>{if(!airMode()||!aircraft?.crashed||rescueFlight)return;const airport=[...runways].sort((a,b)=>Math.hypot(a.x-aircraft.x,a.z-aircraft.z)-Math.hypot(b.x-aircraft.x,b.z-aircraft.z))[0];rescueFlight=makeRescueFlight(aircraft,airport);if(!rescueModel){rescueModel=aircraftModel(false,'rescue');scene.add(rescueModel)}updateSwitches();status('Bergingsflyet er på vei!')};
 $('vehicle-camera').onclick=()=>{vehicleCamera=(vehicleCamera+1)%(mode==='plane'&&aircraft.started===6&&!aircraft.crashed?4:3);orbit=0;$('vehicle-camera').textContent=['Kamera: ute','Kamera: inne','Kamera: side','Kabin'][vehicleCamera];if(vehicleCamera===3){aircraft.autopilot=true;$('autopilot').textContent='Autopilot: på';status('Gå i midtgangen. Toalettet er bakerst.')}updateSwitches()};
 $('toilet').onclick=()=>{toiletUsed=!toiletUsed;$('toilet').textContent=toiletUsed?'Ferdig på toalettet':'Bruk toalettet';status(toiletUsed?'Toalettet er i bruk.':'Tilbake i kabinen.')};
@@ -187,7 +204,7 @@ function setMode(m){
  mode=m;orbit=0;if(m==='drive'){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
  $('toolbox').hidden=mode!=='build';$('movement').hidden=mode==='build';
  $('orbit-camera').hidden=$('zoom-in').hidden=$('zoom-out').hidden=mode!=='build';
- $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('switches').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();
+ $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('switches').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();$('land').hidden=true;$('landing-target').hidden=true;
  if(movingVehicle())updateSwitches();
  else status(m==='build'?'Velg noe å bygge.':m==='walk'?'Bruk pilene for å gå. Dra for å se rundt.':'Hold ↑ for å kjøre. Bruk ← og → for å svinge.');
 }
@@ -198,9 +215,9 @@ const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'
 window.addEventListener('keydown',e=>{if(map[e.key]&&$('menu').hidden&&!['INPUT','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();keys[map[e.key]]=true}});
 window.addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=false});window.addEventListener('blur',clearKeys);
 function move(dt){
- if(airMode()){if(rescueFlight){stepRescueFlight(rescueFlight,dt);if(rescueFlight.done){startVehicle(mode);updateSwitches();status('Bergingsflyet kom frem. Nytt fly er klart!')}return}const wasCrashed=aircraft.crashed,wasGround=aircraft.ground;
+ if(airMode()){if(rescueFlight){stepRescueFlight(rescueFlight,dt);if(rescueFlight.done){startVehicle(mode);updateSwitches();status('Bergingsflyet kom frem. Nytt fly er klart!')}return}const wasCrashed=aircraft.crashed,wasGround=aircraft.ground,wasLanding=!!aircraft.landing;
   if(vehicleCamera===3){aircraft.autopilot=true;cabinX=THREE.MathUtils.clamp(cabinX+((+keys.right)-(+keys.left))*dt*1.4,-.55,.55);cabinZ=THREE.MathUtils.clamp(cabinZ+((+keys.down)-(+keys.up))*dt*2,-9,10.5);stepAircraft(aircraft,{up:false,down:false,left:false,right:false},+$('vehicle-power').value,dt,runways)}else stepAircraft(aircraft,keys,+$('vehicle-power').value,dt,runways);
-  if(!wasCrashed&&aircraft.crashed){vehicleCamera=0;orbit=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Flyets front er skadet. Ring et gratis bergingsfly.')}else if(!wasGround&&aircraft.ground&&!aircraft.crashed){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Trygg landing! Start flyet på nytt når du vil.')}return}
+  if(!wasCrashed&&aircraft.crashed){vehicleCamera=0;orbit=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Flyets front er skadet. Ring et gratis bergingsfly.')}else if((!wasGround||wasLanding)&&aircraft.ground&&!aircraft.crashed&&!aircraft.landing){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Trygg landing! Start flyet på nytt når du vil.')}else if(wasLanding&&!aircraft.landing){$('autopilot').textContent='Autopilot: av';updateLandingUI();status('Landingen er avbrutt. Du styrer selv.')}return}
  if(waterMode()){if(!canBoatNavigate(boatState.x,boatState.z)){startVehicle(mode);status('Båten er flyttet til trygt vann.');return}stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt,canBoatNavigate);return}
  if(mode==='train'){if(!railGraph.byId.has(trainState.trackId)){if(tracks.length){startVehicle('train');status('Toget er flyttet til et gyldig spor.')}else{actor.x=trainState.x;actor.z=trainState.z;actor.heading=trainState.yaw;setMode('walk');status('Togsporet er fjernet. Bygg nye skinner.')}return}stepTrainNetwork(trainState,railGraph,keys,dt);return}
  if(mode==='build'){const f=(+keys.up)-(+keys.down),r=(+keys.right)-(+keys.left);aim.x+=(r*Math.cos(yaw)-f*Math.sin(yaw))*dt*distance;aim.z+=(-r*Math.sin(yaw)-f*Math.cos(yaw))*dt*distance;clampAim();return}
