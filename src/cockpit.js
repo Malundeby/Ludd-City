@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 export const COCKPIT_EXTRAS=Object.freeze(['Kabinlys','Belteskilt','Instrumentlys']);
-export const COCKPIT_LOCATIONS=Object.freeze(Array.from({length:9},(_,i)=>Object.freeze(i<6?[(i-2.5)*.30,-.48,-1.38]:[(i-7)*.40,.63,-1.05])));
+export const COCKPIT_LOCATIONS=Object.freeze(Array.from({length:9},(_,i)=>Object.freeze(i<6?[(i-2.5)*.24,-.31,-1.38]:[(i-7)*.40,.63,-1.05])));
 const startLabels=['1 Strøm','2 Lys','3 Motor','4 Klar','5 Rull','6 Fly'];
 // Relative to the pilot's eyes. One mesh batch per color, one instanced
 // button mesh, two optional label textures. No real aircraft checklist.
@@ -11,8 +11,8 @@ export function aircraftCockpit(){
   const g=box.toNonIndexed();g.scale(w,h,d);g.rotateZ(rotation);g.translate(x,y,z);
   if(!batches.has(color))batches.set(color,[]);batches.get(color).push(g);
  };
- part('#303e43',0,-.68,-1.52,2.45,.65,.33);
- part('#58676c',0,-.32,-1.53,2.48,.08,.40);
+ part('#303e43',0,-.51,-1.52,2.45,.65,.33);
+ part('#58676c',0,-.15,-1.53,2.48,.08,.40);
  part('#27343b',0,.81,-1.21,1.55,.38,.23);
  part('#65777c',0,.94,-1.65,2.5,.12,.62);
  for(const side of [-1,1]){
@@ -29,7 +29,7 @@ export function aircraftCockpit(){
  buttons.instanceMatrix.needsUpdate=true;buttons.computeBoundingSphere();root.add(buttons);
  const labelMeshes=[];
  if(typeof document!=='undefined'){
-  for(const [labels,w,y,z] of [[startLabels,1.8,-.60,-1.346],[COCKPIT_EXTRAS,1.2,.50,-1.036]]){
+  for(const [labels,w,y,z] of [[startLabels,1.44,-.43,-1.346],[COCKPIT_EXTRAS,1.2,.50,-1.036]]){
    const c=document.createElement('canvas');c.width=512;c.height=64;const ctx=c.getContext('2d');
    if(!ctx)continue;
    ctx.fillStyle='#202c32';ctx.fillRect(0,0,c.width,c.height);
