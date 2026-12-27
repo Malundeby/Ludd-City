@@ -7,7 +7,7 @@ import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRail
 import {SharedCityClient} from './shared-client.js';
 import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
-import {aircraftModel,boatModel,trainCarModel,cabinModel,ferryModel} from './vehicle-meshes.js';
+import {aircraftModel,boatModel,trainCarModel,cabinModel,ferryModel,carModel,carCabinModel,CAR_TYPES} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
 const status=s=>{$('status').textContent=s};
 const STORAGE='ludd-city-local-v1',sound=new GameSound();
@@ -88,7 +88,10 @@ function saveStyle(){shirt.color.set($('shirt-color').value);skin.color.set($('s
 $('shirt-color').onchange=$('skin-color').onchange=saveStyle;
 $('sound').onclick=async()=>{$('sound').textContent='Lyd: '+(await sound.toggle()?'på':'av')};
 const legs=[];for(const x of [-.23,.23])legs.push(mesh(box,mat('#34495c'),x,.72,0,.31,1.05,.34,avatar));
-const car=new THREE.Group();scene.add(car);mesh(box,mat('#c04d38'),0,.85,0,2.2,.85,4.4,car);mesh(box,mat('#456c81'),0,1.45,.15,1.75,.65,2.2,car);for(const x of [-1.08,1.08])for(const z of [-1.4,1.4]){const w=mesh(cylinder,mat('#303438'),x,.45,z,.46,.38,.46,car);w.rotation.z=Math.PI/2}
+let carKind='city';try{const saved=localStorage.getItem('ludd-city-car');if(CAR_TYPES.includes(saved))carKind=saved}catch{}
+let car=carModel(carKind),carCabin=null;const carModels=new Map([[carKind,car]]);scene.add(car);car.visible=false;
+$('car-type').value=carKind;canvas.dataset.carType=carKind;
+$('car-type').onchange=()=>{const kind=$('car-type').value;if(!CAR_TYPES.includes(kind)||kind===carKind)return;car.visible=false;carKind=kind;if(!carModels.has(kind)){const model=carModel(kind);model.visible=false;carModels.set(kind,model);scene.add(model)}car=carModels.get(kind);canvas.dataset.carType=kind;try{localStorage.setItem('ludd-city-car',kind)}catch{}};
 const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainCarModel(true),coach=trainCarModel(),trainCars=[coach,coach.clone(true)];const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,...trainCars,cabin);
 let cabinX=0,cabinZ=0,toiletUsed=false;
 let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1,landingAirportSignature='';const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
@@ -118,10 +121,11 @@ function view(){
  }else if(waterMode()&&boatState){const b=mode==='ferry'?ferry:boat;const waterY=boatState.y??-.6;b.position.set(boatState.x,waterY,boatState.z);b.rotation.y=boatState.yaw;target.set(boatState.x,waterY+2.6,boatState.z);offset.set(vehicleCamera===2?20:0,vehicleCamera===1?2:9,vehicleCamera===1?-3:mode==='ferry'?40:22).applyAxisAngle(new THREE.Vector3(0,1,0),boatState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(boatState.x-Math.sin(boatState.yaw)*100,waterY+1.6,boatState.z-Math.cos(boatState.yaw)*100):target)}
  else if(mode==='train'&&trainState){train.position.set(trainState.x,1,trainState.z);train.rotation.y=trainState.yaw;target.set(trainState.x,3,trainState.z);offset.set(vehicleCamera===2?24:0,vehicleCamera===1?1:12,vehicleCamera===1?-4:35).applyAxisAngle(new THREE.Vector3(0,1,0),trainState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(trainState.x-Math.sin(trainState.yaw)*100,3,trainState.z-Math.cos(trainState.yaw)*100):target)}
  else if(mode==='build'){offset.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance);camera.position.copy(aim).add(offset);camera.lookAt(aim)}
- else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);if(mode==='drive'&&vehicleCamera===1){camera.position.set(actor.x,2.8,actor.z);camera.lookAt(actor.x-Math.sin(actor.heading+orbit)*60,2.8+lookPitch*5,actor.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
+ else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);if(mode==='drive'&&vehicleCamera===1){offset.set(-.36,1.42,.05).applyAxisAngle(new THREE.Vector3(0,1,0),actor.heading);camera.position.set(actor.x,1,actor.z).add(offset);camera.lookAt(camera.position.x-Math.sin(actor.heading+orbit)*60,camera.position.y+(lookPitch-.16)*12,camera.position.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
  let coachCount=0;for(let i=0;i<trainCars.length;i++){const car=trainCars[i],distance=12*(i+1),pose=mode==='train'&&vehicleCamera!==1&&trainState?sampleTrainBehind(trainState,railGraph,distance):null;
   car.visible=!!pose&&!!sampleTrainBehind(trainState,railGraph,distance+5.5);if(car.visible){car.position.set(pose.x,1,pose.z);car.rotation.set(0,pose.yaw,0);coachCount++}}
  if(coachCount!==lastCoachCount){lastCoachCount=coachCount;canvas.dataset.trainCoaches=String(coachCount)}
+ const insideCar=mode==='drive'&&vehicleCamera===1;if(insideCar&&!carCabin){carCabin=carCabinModel();scene.add(carCabin)}if(carCabin){carCabin.visible=insideCar;if(insideCar){carCabin.position.set(actor.x,1,actor.z);carCabin.rotation.y=actor.heading}}const interior=String(insideCar);if(canvas.dataset.carInterior!==interior)canvas.dataset.carInterior=interior;
  avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=!crashed&&mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=!crashed&&mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
 }
 function floorAt(e){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);return ray.ray.intersectPlane(ground,point)?{x:point.x,z:point.z}:null}
@@ -204,7 +208,7 @@ function setMode(m){
  mode=m;orbit=0;if(m==='drive'){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
  $('toolbox').hidden=mode!=='build';$('movement').hidden=mode==='build';
  $('orbit-camera').hidden=$('zoom-in').hidden=$('zoom-out').hidden=mode!=='build';
- $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('switches').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();$('land').hidden=true;$('landing-target').hidden=true;
+ $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('car-type-control').hidden=mode!=='drive';$('switches').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();$('land').hidden=true;$('landing-target').hidden=true;
  if(movingVehicle())updateSwitches();
  else status(m==='build'?'Velg noe å bygge.':m==='walk'?'Bruk pilene for å gå. Dra for å se rundt.':'Hold ↑ for å kjøre. Bruk ← og → for å svinge.');
 }
@@ -241,7 +245,7 @@ $('demo-city').onclick=()=>{
  clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));rebuild();showStats();$('menu').hidden=true;status(originalCity?'Testby med 200 boliger. Prøv fly og bil.':'Tilbake i din egen by.');
 };
 function lockBench(lock){
- for(const element of document.querySelectorAll('.modebar button,.modebar select,#settings,#vehicle-panel button,#vehicle-panel input,#movement button'))element.disabled=lock;
+ for(const element of document.querySelectorAll('.modebar button,.modebar select,#settings,#vehicle-panel button,#vehicle-panel input,#vehicle-panel select,#movement button'))element.disabled=lock;
  $('bench-cancel').hidden=!lock;
 }
 function stopBench(message){activeBench=null;lockBench(false);status(message)}
@@ -361,7 +365,7 @@ function frameWindowReset(){frames=[];statsAt=adjustAt=performance.now();accum=0
 function finishBench(){
  const b=activeBench,summary=summarize(b.frames);if(!summary){stopBench('Ingen gyldige bilder målt. Prøv igjen.');return}
  const pass=summary&&summary.averageFps>=30&&summary.p95FrameMs<=40&&summary.over50ms<=b.frames.length*.05&&b.maxCalls<=100&&b.maxTriangles<=150000;
- benchReport={version:'0.3.3',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
+ benchReport={version:'0.3.4',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
  $('export-bench').hidden=false;$('metrics').textContent=(pass?'Målet nådd':'Målet ikke nådd')+' · '+summary.averageFps+' FPS · p95 '+summary.p95FrameMs+' ms';
  stopBench((pass?'Målet nådd! ':'Målet ikke nådd. ')+summary.averageFps+' FPS, p95 '+summary.p95FrameMs+' ms. Rapport i innstillinger.');
 }
