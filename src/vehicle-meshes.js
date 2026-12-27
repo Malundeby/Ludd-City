@@ -34,6 +34,22 @@ export function boatModel(){
  mesh(g,box,'#ede3cb',0,1,1,3.8,1.5,4.2);mesh(g,box,'#365366',0,1.9,0,3.1,.65,2.5);
  mesh(g,box,'#eceeea',0,2.35,.2,3.7,.2,3.4);mesh(g,box,'#ca644a',0,2.7,1.5,.5,.7,.5);return compact(g);
 }
+// Individual low-poly vehicles with shared geometry when cloned. Three
+// material batches per carriage keep the articulated train cheap to draw.
+export function trainCarModel(engine=false){
+ const g=new THREE.Group(),body=engine?'#416b7d':'#e5e9df',trim='#355b6c',dark='#29363c';
+ mesh(g,box,body,0,2.15,0,3.05,3.15,10.6);
+ mesh(g,box,body,0,3.82,0,2.8,.35,10.1);
+ mesh(g,box,trim,0,1.13,0,3.12,.34,10.8);
+ mesh(g,box,trim,0,2.9,-5.32,2.6,.85,.12);
+ if(engine){
+  mesh(g,box,body,0,1.5,-5.6,2.7,1.7,1.15);
+  mesh(g,box,trim,0,2.85,-6.2,2.2,.76,.12);
+  for(const x of [-.9,.9])mesh(g,box,body,x,1.5,-6.21,.36,.36,.11);
+ }else for(const side of [-1,1])for(let j=0;j<4;j++)mesh(g,box,trim,side*1.53,2.85,-3.7+j*2.45,.08,.82,1.55);
+ for(const side of [-1,1])for(const off of [-3.6,3.6]){const w=mesh(g,cyl,dark,side*1.29,.52,off,.54,.28,.54);w.rotation.z=Math.PI/2}
+ mesh(g,box,dark,0,.8,5.7,.62,.35,1.5);return compact(g);
+}
 export function trainModel(){
  const g=new THREE.Group();
  for(let i=0;i<3;i++){const z=i*12;mesh(g,box,i?'#e4e7df':'#426d84',0,2.2,z,3.1,3.3,11);mesh(g,box,'#52646b',0,3.95,z,3.2,.3,10.8);mesh(g,box,'#385d72',0,2.8,z-5.55,2.65,.8,.1);
