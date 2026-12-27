@@ -55,3 +55,10 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Ordførerrettigheter, eierskap, lønn, maksimal fire medlemmer og revisjonskontroll er implementert i servermodulen; ingen klient kan bestemme saldo, eierskap eller rolle. SQL-adapter bruker radlås og transaksjon med idempotent kvittering.
 - Neon er tilkoblet. Etter eksplisitt godkjenning opprettet og kontrollert fem tabeller i utviklingsgrenen ludd-city-dev. Hovedgrenen kontrollert tom etterpå. Ingen kontoer, rader, sesjoner eller tilkoblingshemmeligheter opprettet eller publisert.
 - En HTTP-prototype for innlogging, snapshot og byggekommandoer finnes, med scrypt, sesjonshash, foreløpig sperring og opprinnelseskontroll. Ikke publisert eller integrasjonstestet mot DB. Krever hosting, reell driver, sikker nettverksidentifikasjon, kontoprosess og godkjenning.
+
+## 0.3.0 – kjøretøy og stresscene (utviklingsversjon)
+- Bil, båt, passasjerfly og jagerfly i samme lokale by; tog på første bygde skinnesegment. Skinnelinje 350 kr/m er foreløpig forslag. Ikke kjøretøyhandel/transportrettigheter.
+- Forenklede seks flystartknapper, gass, autopilot, fast tidssteg, grensevending, kameravalg, enkel bakgrunnsflyging/kabin og toalettinteraksjon, enkel krasj og gratis reset (ikke fysisk bergingsfly). Landings- og kollisjonsmodell er uferdig, ikke simulering av faktiske flyprosedyrer.
+- Natt, overskyet, visuelt regn/snø. Ingen lyd eller ferdig terrengredigering, flere båttyper, havn eller realistiske lisensierte GLB ennå.
+- Batcher kjøretøymodeller per materiale, fasadeflater og avstandsbegrensning, adaptiv oppløsning. Testby med 200 boliger er isolert fra brukerens lagring.
+- Separat CI-nettleserrøykprøve for produksjonsbygget. Fysisk iPad-test fortsatt ikke fullført for denne versjonen. Ikke koblet til Vercel API/Neon fra nettleser, ingen fungerende delt by ennå.

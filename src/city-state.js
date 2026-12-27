@@ -6,42 +6,44 @@ export const CATALOG=Object.freeze({
  row:{label:'Rekkehus',price:300000,width:38,depth:16,people:12},
  tower:{label:'Skyskraper',price:9000000,width:36,depth:36,people:120},
  road:{label:'Vei',price:500,width:10,depth:0,people:0},
+ rail:{label:'Skinner',price:350,width:6,depth:0,people:0},
  airport:{label:'Flyplass',price:5000000,width:100,depth:430,people:0},
  park:{label:'Park',price:25000,width:24,depth:24,people:0}
 });
 export const DAY_SECONDS=90, MAX_OBJECTS=1500;
 export function newCity(){return {schema:1,balance:1000000,day:1,elapsed:0,objects:[],nextId:1}}
 const finite=Number.isFinite;
+export const isLine=kind=>kind==='road'||kind==='rail';
 export function roadLength(o){return Math.hypot(o.x2-o.x,o.z2-o.z)}
-export function cost(o){const c=CATALOG[o.kind];return !c?Infinity:o.kind==='road'?Math.ceil(roadLength(o)*c.price):c.price}
+export function cost(o){const c=CATALOG[o.kind];return !c?Infinity:isLine(o.kind)?Math.ceil(roadLength(o)*c.price):c.price}
 function shape(o){
  const c=CATALOG[o.kind];
- if(o.kind==='road'){const dx=o.x2-o.x,dz=o.z2-o.z;return {x:(o.x+o.x2)/2,z:(o.z+o.z2)/2,w:c.width/2,d:roadLength(o)/2,a:Math.atan2(dx,dz)}}
+ if(isLine(o.kind)){const dx=o.x2-o.x,dz=o.z2-o.z;return {x:(o.x+o.x2)/2,z:(o.z+o.z2)/2,w:c.width/2,d:roadLength(o)/2,a:Math.atan2(dx,dz)}}
  return {x:o.x,z:o.z,w:c.width/2,d:c.depth/2,a:o.angle||0}
 }
 function axes(s){return [[Math.cos(s.a),-Math.sin(s.a)],[Math.sin(s.a),Math.cos(s.a)]]}
 function extent(s,axis){const [u,v]=axes(s);return Math.abs(u[0]*axis[0]+u[1]*axis[1])*s.w+Math.abs(v[0]*axis[0]+v[1]*axis[1])*s.d}
 function overlap(a,b){for(const v of [...axes(a),...axes(b)]){if(Math.abs((a.x-b.x)*v[0]+(a.z-b.z)*v[1])>=extent(a,v)+extent(b,v)-.1)return false}return true}
 function land(s){let x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x>=LAND.minX&&s.x+x<=LAND.maxX&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
-function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&finite(o.x)&&finite(o.z)&&(o.kind==='road'?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
+function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
 export function checkPlacement(city,o){
  if(!validObject(o))return 'Ugyldig plassering';
  if(city.objects.length>=MAX_OBJECTS)return 'Byen er full i denne testversjonen';
  const s=shape(o);
  if(!land(s))return 'Bygg på land';
- if(city.objects.some(b=>!(o.kind==='road'&&b.kind==='road')&&overlap(s,shape(b))))return 'Her er det allerede noe';
+ if(city.objects.some(b=>!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b))))return 'Her er det allerede noe';
  if(cost(o)>city.balance)return 'Ikke nok penger';
  return '';
 }
 export function place(city,o){
  const error=checkPlacement(city,o);if(error)return {ok:false,error};
  const object={kind:o.kind,x:o.x,z:o.z,angle:o.angle||0,id:city.nextId++};
- if(o.kind==='road'){object.x2=o.x2;object.z2=o.z2}
+ if(isLine(o.kind)){object.x2=o.x2;object.z2=o.z2}
  city.balance-=cost(object);city.objects.push(object);return {ok:true,object};
 }
 export function bulldoze(city,id){const i=city.objects.findIndex(o=>o.id===id);if(i<0)return false;city.objects.splice(i,1);return true}
 export function hitObject(city,x,z){
- return [...city.objects].reverse().find(o=>{const s=shape(o),[u,v]=axes(s),dx=x-s.x,dz=z-s.z;return Math.abs(dx*u[0]+dz*u[1])<=s.w&&Math.abs(dx*v[0]+dz*v[1])<=s.d});
+ for(let i=city.objects.length-1;i>=0;i--){const o=city.objects[i],s=shape(o),[u,v]=axes(s),dx=x-s.x,dz=z-s.z;if(Math.abs(dx*u[0]+dz*u[1])<=s.w&&Math.abs(dx*v[0]+dz*v[1])<=s.d)return o}
 }
 export function cityStats(city){
  const population=city.objects.reduce((n,o)=>n+CATALOG[o.kind].people,0);
@@ -60,4 +62,16 @@ export function parseCity(raw){
  try{const c=JSON.parse(raw);if(c.schema!==1||!Number.isSafeInteger(c.balance)||c.balance<0||!Number.isSafeInteger(c.day)||c.day<1||!finite(c.elapsed)||c.elapsed<0||c.elapsed>=DAY_SECONDS||!Array.isArray(c.objects)||c.objects.length>MAX_OBJECTS||!Number.isSafeInteger(c.nextId)||c.nextId<1)return null;
  const ids=new Set();for(const o of c.objects){if(!validObject(o)||!land(shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}return c;
  }catch{return null}
+}
+export function makeDemoCity(){
+ // Isolated stress scene; never persisted or merged into a player's own city.
+ const c=newCity();c.balance=1000000000;
+ for(let row=0;row<10;row++)for(let col=0;col<20;col++){
+  const kind=(row+col)%11===0?'apartment':(row+col)%7===0?'row':'house';
+  place(c,{kind,x:-1420+col*54,z:-340+row*66,angle:0});
+ }
+ for(let row=0;row<=10;row++)place(c,{kind:'road',x:-1440,z:-373+row*66,x2:-365,z2:-373+row*66});
+ for(let col=0;col<=20;col+=2)place(c,{kind:'road',x:-1447+col*54,z:-373,x2:-1447+col*54,z2:287});
+ place(c,{kind:'airport',x:300,z:650,angle:0});
+ c.balance=1000000000;return c;
 }

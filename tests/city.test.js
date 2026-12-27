@@ -8,3 +8,7 @@ test('rotated plots and roads cannot intersect buildings; road intersections all
 test('demolition never gives accidental income',()=>{const c=newCity();place(c,house());assert.equal(bulldoze(c,1),true);assert.equal(bulldoze(c,1),false);assert.equal(c.balance,900000);assert.equal(cityStats(c).population,0)});
 test('day support avoids bankruptcy and no background income is applied',()=>{const c=newCity();c.balance=0;assert.equal(tickCity(c,89),false);assert.equal(tickCity(c,1),true);assert.equal(c.balance,25000);assert.equal(c.day,2);assert.equal(parseCity(JSON.stringify(c)).balance,25000)});
 test('invalid saves rejected',()=>{const c=newCity();place(c,house());assert.deepEqual(parseCity(JSON.stringify(c)),c);c.objects.push(c.objects[0]);assert.equal(parseCity(JSON.stringify(c)),null);assert.equal(parseCity('not json'),null);assert.equal(parseCity('{"schema":1}'),null)});
+import {makeDemoCity} from '../src/city-state.js';
+test('stress scene has exactly 200 residences and its own budget',()=>{
+ const demo=makeDemoCity();assert.equal(demo.objects.filter(o=>['house','row','apartment'].includes(o.kind)).length,200);assert.equal(demo.balance,1000000000);assert.equal(newCity().objects.length,0);assert.ok(parseCity(JSON.stringify(demo)));
+});

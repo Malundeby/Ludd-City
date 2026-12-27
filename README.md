@@ -25,3 +25,12 @@ Prosjektets kanoniske repo er Malundeby/Ludd-City. Kildekoden ligger på main. V
 
 ## Lokal byprototype
 Åpne https://malundeby.github.io/Ludd-City/. Velg bygg, trykk på bakken, roter om nødvendig og bekreft. Veier krever to punkter. Dra kartet, zoom eller roter kamera med knappene. Gå rundt eller kjør med piler. Byen lagres lokalt; eksportér JSON via innstillinger før sletting av nettleserdata. Økonomi og gratis testbil er foreløpige. Ingen flerspilling eller Neon tilkoblet. Se PROJECT_STATUS.md for porter.
+
+## Kjøretøy og testby
+Velg Bil eller Kjøretøy → båt, fly, jagerfly eller tog. Alle er gratis lokale
+prøvemodeller, ikke endelige kjøp. Flyet har seks forenklede spillknapper, gass,
+piler, autopilot, utvendig/innvendig/sidekamera og en enkel passasjerkabin.
+Kabinmodus aktiverer autopilot; gå bakover i midtgangen til toalettet. Ved
+prototypekrasj kan flyet gjenopprettes gratis. Bygg minst én skinnelinje før tog;
+toget følger foreløpig bare første segment. Vær og 200-boligers testby finnes i
+innstillinger. Testbyen er isolert og blir aldri lagret over din egen by.

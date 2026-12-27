@@ -1,0 +1,47 @@
+"""Real built-page WebGL smoke, not a hardware FPS benchmark."""
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
+from playwright.sync_api import sync_playwright
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory='dist'))
+Thread(target=server.serve_forever,daemon=True).start()
+url='http://127.0.0.1:'+str(server.server_port)
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox'])
+    page=browser.new_page(viewport={'width':1024,'height':704},device_scale_factor=1,has_touch=True)
+    page.set_default_timeout(30000)
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.goto(url)
+    page.wait_for_function("document.querySelector('#fps').textContent !== '– FPS'")
+    assert not page.locator('#fallback').is_visible()
+    page.locator('[data-kind=house]').click()
+    page.locator('#world').click(position={'x':512,'y':350})
+    assert page.locator('#confirm').is_enabled(),page.locator('#status').inner_text()
+    page.locator('#confirm').click()
+    assert page.locator('#population').inner_text()=='4'
+    page.reload()
+    page.wait_for_function("document.querySelector('#population').textContent==='4'")
+    page.locator('#walk-mode').click()
+    page.keyboard.down('ArrowUp');page.wait_for_timeout(300);page.keyboard.up('ArrowUp')
+    page.locator('#drive-mode').click()
+    page.locator('#vehicles').select_option('boat')
+    assert page.locator('#vehicle-panel').is_visible()
+    page.locator('#vehicles').select_option('plane')
+    for i in range(6):
+        page.locator('#switches button').nth(i).click()
+    page.locator('#autopilot').click()
+    assert 'på' in page.locator('#autopilot').inner_text()
+    for i in range(3):page.locator('#vehicle-camera').click()
+    assert 'Kabin' in page.locator('#vehicle-camera').inner_text()
+    page.locator('#build-mode').click()
+    page.locator('#settings').click()
+    for i in range(4):page.locator('#weather').click()
+    page.locator('#close-menu').click()
+    page.goto(url+'/flytest.html')
+    page.locator('#start').click()
+    page.wait_for_function("document.querySelector('#fps').textContent !== '–'")
+    assert not errors,errors
+    browser.close()
+server.shutdown()
+print('Browser smoke passed: building, reload, walk, car, boat, flight, cabin, weather and separate benchmark.')

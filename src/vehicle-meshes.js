@@ -1,0 +1,60 @@
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+const mesh=(group,geometry,color,x,y,z,w=1,h=1,d=1)=>{
+ const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);m.scale.set(w,h,d);group.add(m);return m;
+};
+function compact(group){
+ const batches=new Map();
+ for(const child of [...group.children]){child.updateMatrix();const key=child.material.color.getHex();const geo=child.geometry.index?child.geometry.toNonIndexed():child.geometry.clone();geo.applyMatrix4(child.matrix);if(!batches.has(key))batches.set(key,[]);batches.get(key).push(geo);group.remove(child);child.material.dispose()}
+ for(const [color,parts] of batches){const geometry=mergeGeometries(parts);parts.forEach(p=>p.dispose());geometry.computeBoundingSphere();group.add(new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color})))}
+ return group;
+}
+const box=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,16,10),cyl=new THREE.CylinderGeometry(1,1,1,12);
+function wing(points,thickness){const shape=new THREE.Shape();points.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false});g.rotateX(Math.PI/2);return g}
+export function aircraftModel(jet=false){
+ const g=new THREE.Group(),white=jet?'#809399':'#edf1ee',blue=jet?'#42545c':'#326b85';
+ const length=jet?11:16,body=mesh(g,sphere,white,0,0,0,jet?1.6:2.4,jet?1.4:2.5,length);
+ mesh(g,wing([[-1,-4],[-(jet?9:19),5],[-(jet?9:19),7],[-1,4],[1,4],[jet?9:19,7],[jet?9:19,5],[1,-4]],.35),white,0,-.4,0);
+ mesh(g,wing([[-1,7],[-6,11],[-6,13],[0,11],[6,13],[6,11],[1,7]],.3),blue,0,0,0);
+ const fin=mesh(g,box,blue,0,2.2,length*.72,.55,4.5,4.3);fin.rotation.x=.3;
+ mesh(g,sphere,'#355263',0,1,-length*.70,jet?1.1:1.6,.68,jet?2.6:1.1);
+ const engineGeo=cyl.clone();engineGeo.rotateX(Math.PI/2);
+ for(const x of jet?[-1.3,1.3]:[-8,8]){const z=jet?8.5:2;mesh(g,engineGeo,blue,x,-1.8,z,1.2,1.2,4);mesh(g,engineGeo,'#293238',x,-1.8,z-2.06,.83,.83,.14)}
+ if(!jet)for(const x of [-2.17,2.17])for(let i=0;i<8;i++)mesh(g,box,'#446f85',x,.4,-7+i*1.9,.07,.55,.8);
+ return compact(g);
+}
+export function boatModel(){
+ const g=new THREE.Group();const hull=mesh(g,sphere,'#e9e8dc',0,.1,0,2.8,1.3,7);mesh(g,box,'#286b82',0,.08,0,4.6,.7,10.6);
+ mesh(g,box,'#ede3cb',0,1,1,3.8,1.5,4.2);mesh(g,box,'#365366',0,1.9,0,3.1,.65,2.5);
+ mesh(g,box,'#eceeea',0,2.35,.2,3.7,.2,3.4);mesh(g,box,'#ca644a',0,2.7,1.5,.5,.7,.5);return compact(g);
+}
+export function trainModel(){
+ const g=new THREE.Group();
+ for(let i=0;i<3;i++){const z=i*12;mesh(g,box,i?'#e4e7df':'#426d84',0,2.2,z,3.1,3.3,11);mesh(g,box,'#52646b',0,3.95,z,3.2,.3,10.8);mesh(g,box,'#385d72',0,2.8,z-5.55,2.65,.8,.1);
+ for(const side of [-1,1])for(let j=0;j<4;j++)mesh(g,box,'#436b80',side*1.56,2.9,z-3.7+j*2.5,.08,.8,1.6);
+ for(const side of [-1,1])for(const off of [-3.6,3.6]){const w=mesh(g,cyl,'#283236',side*1.3,.5,z+off,.55,.3,.55);w.rotation.z=Math.PI/2}
+ }return compact(g);
+}
+
+export function cabinModel(){
+ const g=new THREE.Group();
+ mesh(g,box,'#7c898b',0,-1.55,0,4.4,.18,24);
+ mesh(g,box,'#e8e8dd',0,1.9,0,4.5,.2,24);
+ for(const side of [-1,1]){
+  mesh(g,box,'#e7e8df',side*2.15,.15,0,.15,3.5,24);
+  mesh(g,box,'#b7c8c7',side*1.7,1.43,0,.8,.45,21);
+  for(let i=0;i<7;i++){
+   const z=-8+i*2.1;mesh(g,box,'#4a7385',side*1.38,-.7,z,1.2,.35,.72);
+   mesh(g,box,'#3c637a',side*1.38,-.1,z+.36,1.2,1.2,.22);
+   mesh(g,box,'#aed4e4',side*2.05,.4,z, .06,.65,.9);
+  }
+ }
+ mesh(g,box,'#d5d9cb',0,.1,-11.9,4.4,3.3,.2);
+ mesh(g,box,'#d5d9cb',0,.1,11.9,4.4,3.3,.2);
+ mesh(g,box,'#d5d9cb',-1.4,.05,8.2,1.6,3.1,.2);
+ mesh(g,box,'#d5d9cb',1.4,.05,8.2,1.6,3.1,.2);
+ mesh(g,box,'#edf0e6',1.1,-1.1,10.4,.65,.7,.85);
+ mesh(g,sphere,'#edf0e6',1.1,-.65,10.1,.40,.18,.55);
+ mesh(g,box,'#dfe4df',-1.27,-.6,10.4,.8,.18,.5);
+ return compact(g);
+}
