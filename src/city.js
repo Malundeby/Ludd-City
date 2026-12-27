@@ -3,7 +3,7 @@ import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,c
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {GameSound} from './sound.js';
-import {makeAircraft,aircraftSwitch,stepAircraft,makeBoat,stepBoat,makeTrain,stepTrainNetwork,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater} from './transport.js';
+import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeTrain,stepTrainNetwork,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
 import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
@@ -106,6 +106,7 @@ window.addEventListener('resize',()=>{if(activeBench)stopBench('Test avbrutt: sk
 function clampAim(){aim.x=THREE.MathUtils.clamp(aim.x,-1900,650);aim.z=THREE.MathUtils.clamp(aim.z,-1900,1900)}
 const airMode=()=>mode==='plane'||mode==='jet';
 const waterMode=()=>mode==='boat'||mode==='ferry';
+const canBoatNavigate=(x,z)=>canNavigateWater(boatState,x,z,lakes,harbors);
 const movingVehicle=()=>airMode()||waterMode()||mode==='train';
 function damagedPlane(kind){if(!damagedPlanes.has(kind)){const m=aircraftModel(kind==='jet','damaged');scene.add(m);damagedPlanes.set(kind,m)}return damagedPlanes.get(kind)}
 function view(){
@@ -197,7 +198,7 @@ function move(dt){
  if(airMode()){if(rescueFlight){stepRescueFlight(rescueFlight,dt);if(rescueFlight.done){startVehicle(mode);updateSwitches();status('Bergingsflyet kom frem. Nytt fly er klart!')}return}const wasCrashed=aircraft.crashed,wasGround=aircraft.ground;
   if(vehicleCamera===3){aircraft.autopilot=true;cabinX=THREE.MathUtils.clamp(cabinX+((+keys.right)-(+keys.left))*dt*1.4,-.55,.55);cabinZ=THREE.MathUtils.clamp(cabinZ+((+keys.down)-(+keys.up))*dt*2,-9,10.5);stepAircraft(aircraft,{up:false,down:false,left:false,right:false},+$('vehicle-power').value,dt,runways)}else stepAircraft(aircraft,keys,+$('vehicle-power').value,dt,runways);
   if(!wasCrashed&&aircraft.crashed){vehicleCamera=0;orbit=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Flyets front er skadet. Ring et gratis bergingsfly.')}else if(!wasGround&&aircraft.ground&&!aircraft.crashed){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Trygg landing! Start flyet på nytt når du vil.')}return}
- if(waterMode()){const canNavigate=(x,z)=>canNavigateWater(boatState,x,z,lakes,harbors);if(!canNavigate(boatState.x,boatState.z)){startVehicle(mode);status('Båten er flyttet til trygt vann.');return}stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt,canNavigate);return}
+ if(waterMode()){if(!canBoatNavigate(boatState.x,boatState.z)){startVehicle(mode);status('Båten er flyttet til trygt vann.');return}stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt,canBoatNavigate);return}
  if(mode==='train'){stepTrainNetwork(trainState,tracks,keys,dt);return}
  if(mode==='build'){const f=(+keys.up)-(+keys.down),r=(+keys.right)-(+keys.left);aim.x+=(r*Math.cos(yaw)-f*Math.sin(yaw))*dt*distance;aim.z+=(-r*Math.sin(yaw)-f*Math.cos(yaw))*dt*distance;clampAim();return}
  const f=(+keys.up)-(+keys.down),s=(+keys.left)-(+keys.right);
