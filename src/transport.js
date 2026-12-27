@@ -170,7 +170,7 @@ function railPose(track,direction,distance){
  return {x:track.x+(track.x2-track.x)*t,z:track.z+(track.z2-track.z)*t,yaw:Math.atan2((track.x-track.x2)*direction,(track.z-track.z2)*direction)};
 }
 export function makeCityTrain(track){
- const s=makeTrain(track);s.direction=1;s.distance=Math.min(24,trackLength(track));
+ const s=makeTrain(track);s.direction=1;s.distance=Math.min(30,trackLength(track));
  Object.assign(s,railPose(track,s.direction,s.distance));return s;
 }
 // Follow the straightest connection, remembering chosen links for reversal
