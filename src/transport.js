@@ -4,11 +4,17 @@ const lerp=(v,to,k,dt)=>v+(to-v)*(1-Math.exp(-k*dt));
 const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export const FLIGHT_BUTTONS=['Strøm','Lys','Motor','Klar','Rull','Fly'];
 export function makeAircraft({x=-650,z=0,y=120,yaw=0,jet=false}={}){
- return {x,z,y,yaw,pitch:0,roll:0,speed:0,jet,started:0,autopilot:false,crashed:false,ground:y<10};
+ return {x,z,y,yaw,pitch:0,roll:0,speed:0,jet,started:0,autopilot:false,landing:null,crashed:false,ground:y<10};
 }
 export function aircraftSwitch(s,index){if(s.crashed||index!==s.started||s.started>=6)return false;s.started++;return true}
 export function stepAircraft(s,keys,power,dt=1/60,runways=null){
  if(s.crashed||s.started<6)return s;
+ if(s.landing){
+  const airportMissing=Array.isArray(runways)&&!runways.some(o=>o.id===s.landing.airportId&&o.x===s.landing.airportX&&o.z===s.landing.airportZ&&o.angle===s.landing.airportAngle);
+  if(airportMissing){s.landing=null;s.autopilot=false;if(s.ground){s.speed=0;s.started=0}return s}
+  if(s.landing.phase!=='rollout'&&(keys.up||keys.down||keys.left||keys.right))cancelAutoLanding(s);
+  else return stepAutoLanding(s,dt);
+ }
  const target=power*(s.jet?2.5:1.1)+18;
  s.speed=lerp(s.speed,target,.85,dt);
  const steer=(+keys.left)-(+keys.right),lift=(+keys.up)-(+keys.down);
@@ -40,6 +46,56 @@ export function canTouchDown(s,runways=null){
  if(runways===null)return s.speed<=45&&s.pitch>=-.22; // standalone flight fixture
  if(!runways.length)return s.x<648&&s.x> -1898&&Math.abs(s.z)<1898&&s.speed<=42&&s.pitch>=-.23;
  return !!runwayUnder(s,runways)&&s.speed<=55&&s.pitch>=-.31;
+}
+// Arcade landing assist. This is a smooth, bounded game route, not a
+// simulation of real flight procedures. The only destination is an existing
+// player-built airport; time is advanced by the same local fixed-step clock.
+const mix=(a,b,t)=>a+(b-a)*t,smooth=t=>t*t*(3-2*t);
+function cubic(a,b,c,d,t){const u=1-t;return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d}
+export function beginAutoLanding(s,airport){
+ if(!s||s.crashed||s.ground||s.started!==6||s.landing||!airport||!Number.isFinite(airport.x)||!Number.isFinite(airport.z)||!Number.isFinite(airport.angle))return false;
+ const options=[airport.angle,airport.angle+Math.PI].map(yaw=>{
+  const dx=Math.sin(yaw),dz=Math.cos(yaw),x=airport.x+dx*255,z=airport.z+dz*255;
+  const score=Math.hypot(s.x-x,s.z-z)+Math.abs(angleDelta(s.yaw,yaw))*80+(Math.abs(x)>1880||Math.abs(z)>1880?100000:0);
+  return {yaw,dx,dz,x,z,score};
+ }).sort((a,b)=>a.score-b.score);
+ const chosen=options[0],approachX=clamp(chosen.x,-1880,1880),approachZ=clamp(chosen.z,-1880,1880);
+ const dist=Math.hypot(approachX-s.x,approachZ-s.z),handle=clamp(dist*.3,30,300);
+ s.landing={airportId:airport.id,airportX:airport.x,airportZ:airport.z,airportAngle:airport.angle,yaw:chosen.yaw,
+  fromX:s.x,fromZ:s.z,fromY:s.y,approachX,approachZ,
+  c1x:clamp(s.x-Math.sin(s.yaw)*handle,-1900,1900),c1z:clamp(s.z-Math.cos(s.yaw)*handle,-1900,1900),
+  c2x:clamp(approachX+chosen.dx*handle,-1900,1900),c2z:clamp(approachZ+chosen.dz*handle,-1900,1900),
+  touchX:airport.x+chosen.dx*65,touchZ:airport.z+chosen.dz*65,stopX:airport.x-chosen.dx*80,stopZ:airport.z-chosen.dz*80,
+  phase:'approach',elapsed:0,duration:clamp(Math.max(dist/105,Math.abs(s.y-45)/22),5,28)};
+ s.autopilot=true;return true;
+}
+export function cancelAutoLanding(s){
+ if(!s.landing||s.landing.phase==='rollout')return false;
+ s.landing=null;s.autopilot=false;return true;
+}
+function landingMotion(s,x,y,z,dt){
+ const dx=x-s.x,dy=y-s.y,dz=z-s.z,h=Math.hypot(dx,dz),old=s.yaw;
+ if(h>1e-5)s.yaw=Math.atan2(-dx,-dz);
+ s.pitch=clamp(Math.atan2(dy,Math.max(h,.001)),-.25,.25);
+ s.roll=clamp(angleDelta(s.yaw,old)*2.4,-.28,.28);
+ s.speed=clamp(h/Math.max(dt,.0001),0,260);s.x=x;s.y=y;s.z=z;
+}
+export function stepAutoLanding(s,dt=1/60){
+ const p=s.landing;if(!p)return s;dt=clamp(dt,0,.1);if(!dt)return s;
+ p.elapsed=Math.min(p.duration,p.elapsed+dt);const t=p.elapsed/p.duration;
+ if(p.phase==='approach'){
+  const x=cubic(p.fromX,p.c1x,p.c2x,p.approachX,t),z=cubic(p.fromZ,p.c1z,p.c2z,p.approachZ,t);
+  landingMotion(s,x,mix(p.fromY,45,smooth(t)),z,dt);
+  if(t>=1){s.x=p.approachX;s.z=p.approachZ;s.y=45;p.phase='final';p.elapsed=0;p.duration=5.3}
+ }else if(p.phase==='final'){
+  landingMotion(s,mix(p.approachX,p.touchX,t),mix(45,4,smooth(t)),mix(p.approachZ,p.touchZ,t),dt);
+  if(t>=1){s.x=p.touchX;s.z=p.touchZ;s.y=4;s.yaw=p.yaw;s.pitch=s.roll=0;s.ground=true;p.phase='rollout';p.elapsed=0;p.duration=7}
+ }else{
+  const u=1-(1-t)*(1-t);landingMotion(s,mix(p.touchX,p.stopX,u),4,mix(p.touchZ,p.stopZ,u),dt);
+  s.yaw=p.yaw;s.pitch=s.roll=0;
+  if(t>=1){s.x=p.stopX;s.z=p.stopZ;s.y=4;s.speed=0;s.ground=true;s.started=0;s.autopilot=false;s.landing=null}
+ }
+ return s;
 }
 // The fictional free rescue aircraft flies over the crash site before the
 // player is returned to a repaired plane. Fixed-time, purely local cinematic.
