@@ -9,8 +9,9 @@ import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
 import {encodeStyle,decodeStyle,STYLE_FIELDS} from './appearance.js';
 import {createAvatar,applyAvatarStyle,poseAvatar,disposeAvatar} from './avatar.js';
+import {makeCabinState,cabinActions,stepCabin,useCabinToilet,useCabinSeat,cabinEyeHeight} from './cabin.js';
 import {aircraftCockpit,setCockpitIndicators,cockpitButtonAt,COCKPIT_EXTRAS} from './cockpit.js';
-import {aircraftModel,boatModel,trainCarModel,cabinModel,ferryModel,carModel,carCabinModel,CAR_TYPES} from './vehicle-meshes.js';
+import {aircraftModel,boatModel,trainCarModel,cabinModel,setCabinVisuals,ferryModel,carModel,carCabinModel,CAR_TYPES} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
 const status=s=>{$('status').textContent=s};
 const STORAGE='ludd-city-local-v1',sound=new GameSound();
@@ -92,7 +93,7 @@ let car=getCarModel(carKind),carCabin=null;
 $('car-type').value=carKind;canvas.dataset.carType=carKind;
 $('car-type').onchange=()=>{const kind=$('car-type').value;if(!CAR_TYPES.includes(kind)||kind===carKind)return;car.visible=false;carKind=kind;car=getCarModel(kind);canvas.dataset.carType=kind;try{localStorage.setItem('ludd-city-car',kind)}catch{}};
 const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainCarModel(true),coach=trainCarModel(),trainCars=[coach,coach.clone(true)];const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,...trainCars,cabin);
-let cabinX=0,cabinZ=0,toiletUsed=false,flightCockpit=null,cockpitExtras=[false,false,true];
+let cabinState=makeCabinState(),cabinUISignature='',flightCockpit=null,cockpitExtras=[false,false,true];
 let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1,landingAirportSignature='';const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
 let scale=.75,quality='auto',mode='build',selected=null,pending=null,roadStart=null,angle=0,aim=new THREE.Vector3(-650,1,0),distance=180,yaw=.45,pitch=.92,actor={x:-650,z:5,heading:0,speed:0},orbit=0,lookPitch=.16,weather=0;
 const particleCount=140,particlePos=new Float32Array(particleCount*3),particleGeo=new THREE.BufferGeometry();
@@ -115,7 +116,7 @@ function view(){
  const crashed=!!(airMode()&&aircraft?.crashed);if(flightCockpit)flightCockpit.root.visible=false;
  for(const m of damagedPlanes.values())m.visible=false;if(rescueModel)rescueModel.visible=false;
  if(airMode()&&aircraft){const m=crashed?damagedPlane(mode):mode==='jet'?jetPlane:passengerPlane;if(crashed)m.visible=true;m.position.set(aircraft.x,aircraft.y,aircraft.z);vehicleEuler.set(aircraft.pitch,aircraft.yaw,aircraft.roll);m.rotation.copy(vehicleEuler);
-  if(vehicleCamera===3&&mode==='plane'){cabin.position.copy(m.position);cabin.rotation.copy(vehicleEuler);offset.set(cabinX,.08,cabinZ).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);target.set(-Math.sin(orbit),lookPitch-.16,-Math.cos(orbit)).applyEuler(vehicleEuler).add(camera.position);camera.lookAt(target)}else if(vehicleCamera===1){offset.set(0,1.5,mode==='jet'?-8:-12).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);if(!flightCockpit){flightCockpit=aircraftCockpit();scene.add(flightCockpit.root)}flightCockpit.root.visible=true;flightCockpit.root.position.copy(camera.position);flightCockpit.root.rotation.copy(vehicleEuler);setCockpitIndicators(flightCockpit,aircraft.started,cockpitExtras);camera.rotation.copy(vehicleEuler);camera.rotateY(orbit);camera.rotateX(lookPitch-.16)}else{offset.set(vehicleCamera===2?55:0,18+lookPitch*25,vehicleCamera===2?6:55).applyAxisAngle(new THREE.Vector3(0,1,0),orbit).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);camera.lookAt(m.position)}
+  if(vehicleCamera===3&&mode==='plane'){cabin.position.copy(m.position);cabin.rotation.copy(vehicleEuler);setCabinVisuals(cabin,{doorOpen:cabinState.place==='aisle'&&cabinState.z>=7.5,light:cockpitExtras[0],belt:cockpitExtras[1]});offset.set(cabinState.x,cabinEyeHeight(cabinState),cabinState.z).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);target.set(-Math.sin(orbit),lookPitch-.16,-Math.cos(orbit)).applyEuler(vehicleEuler).add(camera.position);camera.lookAt(target)}else if(vehicleCamera===1){offset.set(0,1.5,mode==='jet'?-8:-12).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);if(!flightCockpit){flightCockpit=aircraftCockpit();scene.add(flightCockpit.root)}flightCockpit.root.visible=true;flightCockpit.root.position.copy(camera.position);flightCockpit.root.rotation.copy(vehicleEuler);setCockpitIndicators(flightCockpit,aircraft.started,cockpitExtras);camera.rotation.copy(vehicleEuler);camera.rotateY(orbit);camera.rotateX(lookPitch-.16)}else{offset.set(vehicleCamera===2?55:0,18+lookPitch*25,vehicleCamera===2?6:55).applyAxisAngle(new THREE.Vector3(0,1,0),orbit).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);camera.lookAt(m.position)}
   if(rescueFlight&&rescueModel){rescueModel.visible=true;rescueModel.position.set(rescueFlight.x,rescueFlight.y,rescueFlight.z);rescueModel.rotation.set(0,rescueFlight.yaw,0);const span=Math.hypot(rescueFlight.x-aircraft.x,rescueFlight.z-aircraft.z);target.set((aircraft.x+rescueFlight.x)/2,(aircraft.y+rescueFlight.y)/2,(aircraft.z+rescueFlight.z)/2);offset.set(65+span*.65,65+span*.35,95+span*.65);camera.position.copy(target).add(offset);camera.lookAt(target)}
  }else if(waterMode()&&boatState){const b=mode==='ferry'?ferry:boat;const waterY=boatState.y??-.6;b.position.set(boatState.x,waterY,boatState.z);b.rotation.y=boatState.yaw;target.set(boatState.x,waterY+2.6,boatState.z);offset.set(vehicleCamera===2?20:0,vehicleCamera===1?2:9,vehicleCamera===1?-3:mode==='ferry'?40:22).applyAxisAngle(new THREE.Vector3(0,1,0),boatState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(boatState.x-Math.sin(boatState.yaw)*100,waterY+1.6,boatState.z-Math.cos(boatState.yaw)*100):target)}
  else if(mode==='train'&&trainState){train.position.set(trainState.x,1,trainState.z);train.rotation.y=trainState.yaw;target.set(trainState.x,3,trainState.z);offset.set(vehicleCamera===2?24:0,vehicleCamera===1?1:12,vehicleCamera===1?-4:35).applyAxisAngle(new THREE.Vector3(0,1,0),trainState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(trainState.x-Math.sin(trainState.yaw)*100,3,trainState.z-Math.cos(trainState.yaw)*100):target)}
@@ -161,7 +162,7 @@ $('zoom-out').onclick=()=>{distance=Math.min(1250,distance*1.35)};
 $('center').onclick=()=>{if(mode==='build'){aim.set(-650,1,0);distance=180;yaw=.45}else if(movingVehicle()){startVehicle(mode)}else{actor.x=-650;actor.z=5;actor.speed=0}};
 function clearKeys(){for(const k in keys)keys[k]=false;document.querySelectorAll('[data-dir]').forEach(e=>e.classList.remove('selected'))}
 function startVehicle(m){
- rescueFlight=null;if(rescueModel)rescueModel.visible=false;vehicleCamera=0;cabinX=cabinZ=0;toiletUsed=false;$('vehicle-camera').textContent='Kamera: ute';orbit=0;lookPitch=.16;
+ rescueFlight=null;if(rescueModel)rescueModel.visible=false;vehicleCamera=0;cabinState=makeCabinState();cabinUISignature='';$('vehicle-camera').textContent='Kamera: ute';orbit=0;lookPitch=.16;
  if(m==='plane'||m==='jet'){
   cockpitExtras=[false,false,true];const airport=[...runways].sort((a,b)=>Math.hypot(a.x-aim.x,a.z-aim.z)-Math.hypot(b.x-aim.x,b.z-aim.z))[0];
   aircraft=makeAircraft(airport?{...runwaySpawn(airport),jet:m==='jet'}:{x:aim.x,z:aim.z,y:120,jet:m==='jet'});
@@ -191,7 +192,7 @@ $('land').onclick=()=>{
 function updateSwitches(){
  const visible=airMode()&&aircraft.started<6&&!aircraft.crashed;$('switches').hidden=!visible;$('cockpit-extras').hidden=!(airMode()&&vehicleCamera===1&&!aircraft.crashed);for(const [i,b] of [...$('cockpit-extras').children].entries()){b.disabled=!!activeBench;b.setAttribute('aria-pressed',String(cockpitExtras[i]));b.classList.toggle('selected',cockpitExtras[i])}
  if(airMode())for(const [i,b] of [...$('switches').children].entries()){b.disabled=!!activeBench||i!==aircraft.started;b.classList.toggle('selected',i<aircraft.started)}
- $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!activeBench||!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!activeBench||!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);updateLandingUI();
+ $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!activeBench||!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!activeBench||!!rescueFlight||(airMode()&&aircraft.crashed);syncCabinUI();updateLandingUI();
 }
 function activateFlightSwitch(i){if(activeBench||!airMode()||!aircraft||!aircraftSwitch(aircraft,i))return;updateSwitches();if(aircraft.started===6)status('Fly! Piler styrer. Gass gir fart.')}
 function toggleCockpitExtra(i){if(activeBench||!airMode()||vehicleCamera!==1||aircraft?.crashed||i<0||i>=COCKPIT_EXTRAS.length)return;cockpitExtras[i]=!cockpitExtras[i];updateSwitches();status(COCKPIT_EXTRAS[i]+': '+(cockpitExtras[i]?'på':'av'))}
@@ -200,7 +201,18 @@ for(const [i,label] of COCKPIT_EXTRAS.entries()){const b=document.createElement(
 $('autopilot').onclick=()=>{if(vehicleCamera===3)return;if(!aircraft||aircraft.started!==6||aircraft.crashed||aircraft.landing)return;aircraft.autopilot=!aircraft.autopilot;$('autopilot').textContent='Autopilot: '+(aircraft.autopilot?'på':'av')};
 $('rescue').onclick=()=>{if(!airMode()||!aircraft?.crashed||rescueFlight)return;const airport=[...runways].sort((a,b)=>Math.hypot(a.x-aircraft.x,a.z-aircraft.z)-Math.hypot(b.x-aircraft.x,b.z-aircraft.z))[0];rescueFlight=makeRescueFlight(aircraft,airport);if(!rescueModel){rescueModel=aircraftModel(false,'rescue');scene.add(rescueModel)}updateSwitches();status('Bergingsflyet er på vei!')};
 $('vehicle-camera').onclick=()=>{vehicleCamera=(vehicleCamera+1)%(mode==='plane'&&aircraft.started===6&&!aircraft.crashed?4:3);orbit=0;lookPitch=.16;$('vehicle-camera').textContent=['Kamera: ute','Kamera: inne','Kamera: side','Kabin'][vehicleCamera];if(vehicleCamera===3){aircraft.autopilot=true;$('autopilot').textContent='Autopilot: på';status('Gå i midtgangen. Toalettet er bakerst.')}updateSwitches()};
-$('toilet').onclick=()=>{toiletUsed=!toiletUsed;$('toilet').textContent=toiletUsed?'Ferdig på toalettet':'Bruk toalettet';status(toiletUsed?'Toalettet er i bruk.':'Tilbake i kabinen.')};
+function syncCabinUI(){
+ const visible=mode==='plane'&&vehicleCamera===3&&!aircraft?.crashed&&!activeBench,actions=visible?cabinActions(cabinState):{toilet:false,seat:false};
+ const signature=[visible,actions.toilet,actions.seat,cabinState.place,cockpitExtras[0],cockpitExtras[1]].join(',');
+ if(signature===cabinUISignature)return;cabinUISignature=signature;
+ $('toilet').hidden=!actions.toilet;$('cabin-seat').hidden=!actions.seat;
+ $('toilet').textContent=cabinState.place==='toilet'?'Tilbake til midtgangen':'Bruk toalettet';
+ $('cabin-seat').textContent=cabinState.place==='seat'?'Reis deg':'Sett deg';
+ canvas.dataset.cabinPlace=visible?cabinState.place:'';canvas.dataset.cabinLight=visible?String(cockpitExtras[0]):'';
+ canvas.dataset.cabinBelt=visible?String(cockpitExtras[1]):'';
+}
+$('toilet').onclick=()=>{if(mode!=='plane'||vehicleCamera!==3||aircraft?.crashed||activeBench||!useCabinToilet(cabinState))return;clearKeys();orbit=cabinState.place==='toilet'?Math.PI:0;lookPitch=.16;syncCabinUI();status(cabinState.place==='toilet'?'Du er på toalettet. Flyet flyr selv.':'Tilbake i midtgangen.')};
+$('cabin-seat').onclick=()=>{if(mode!=='plane'||vehicleCamera!==3||aircraft?.crashed||activeBench||!useCabinSeat(cabinState))return;clearKeys();orbit=0;lookPitch=.16;syncCabinUI();status(cabinState.place==='seat'?'Du sitter ved vinduet. Flyet flyr selv.':'Du kan gå videre i kabinen.')};
 function setMode(m){
  if(m===mode)return;
  if(m==='train'&&!city.objects.some(o=>o.kind==='rail')){status('Bygg skinner før du kjører tog.');$('vehicles').value='';return}
@@ -211,7 +223,7 @@ function setMode(m){
  mode=m;orbit=0;if(m==='drive'){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
  $('toolbox').hidden=mode!=='build';$('movement').hidden=mode==='build';
  $('orbit-camera').hidden=$('zoom-in').hidden=$('zoom-out').hidden=mode!=='build';
- $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('car-type-control').hidden=mode!=='drive';$('switches').hidden=true;$('cockpit-extras').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();$('land').hidden=true;$('landing-target').hidden=true;
+ $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('car-type-control').hidden=mode!=='drive';$('switches').hidden=true;$('cockpit-extras').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('cabin-seat').hidden=true;syncCabinUI();$('autopilot').hidden=!airMode();$('land').hidden=true;$('landing-target').hidden=true;
  if(movingVehicle())updateSwitches();
  else status(m==='build'?'Velg noe å bygge.':m==='walk'?'Bruk pilene for å gå. Dra for å se rundt.':'Hold ↑ for å kjøre. Bruk ← og → for å svinge.');
 }
@@ -223,7 +235,7 @@ window.addEventListener('keydown',e=>{if(map[e.key]&&$('menu').hidden&&!['INPUT'
 window.addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=false});window.addEventListener('blur',clearKeys);
 function move(dt){
  if(airMode()){if(rescueFlight){stepRescueFlight(rescueFlight,dt);if(rescueFlight.done){startVehicle(mode);updateSwitches();status('Bergingsflyet kom frem. Nytt fly er klart!')}return}const wasCrashed=aircraft.crashed,wasGround=aircraft.ground,wasLanding=!!aircraft.landing;
-  if(vehicleCamera===3){aircraft.autopilot=true;cabinX=THREE.MathUtils.clamp(cabinX+((+keys.right)-(+keys.left))*dt*1.4,-.55,.55);cabinZ=THREE.MathUtils.clamp(cabinZ+((+keys.down)-(+keys.up))*dt*2,-9,10.5);stepAircraft(aircraft,{up:false,down:false,left:false,right:false},+$('vehicle-power').value,dt,runways)}else stepAircraft(aircraft,keys,+$('vehicle-power').value,dt,runways);
+  if(vehicleCamera===3){aircraft.autopilot=true;stepCabin(cabinState,keys,dt);syncCabinUI();stepAircraft(aircraft,{up:false,down:false,left:false,right:false},+$('vehicle-power').value,dt,runways)}else stepAircraft(aircraft,keys,+$('vehicle-power').value,dt,runways);
   if(!wasCrashed&&aircraft.crashed){vehicleCamera=0;orbit=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Flyets front er skadet. Ring et gratis bergingsfly.')}else if((!wasGround||wasLanding)&&aircraft.ground&&!aircraft.crashed&&!aircraft.landing){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute';$('autopilot').textContent='Autopilot: av';updateSwitches();status('Trygg landing! Start flyet på nytt når du vil.')}else if(wasLanding&&!aircraft.landing){$('autopilot').textContent='Autopilot: av';updateLandingUI();status('Landingen er avbrutt. Du styrer selv.')}return}
  if(waterMode()){if(!canBoatNavigate(boatState.x,boatState.z)){startVehicle(mode);status('Båten er flyttet til trygt vann.');return}stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt,canBoatNavigate);return}
  if(mode==='train'){if(!railGraph.byId.has(trainState.trackId)){if(tracks.length){startVehicle('train');status('Toget er flyttet til et gyldig spor.')}else{actor.x=trainState.x;actor.z=trainState.z;actor.heading=trainState.yaw;setMode('walk');status('Togsporet er fjernet. Bygg nye skinner.')}return}stepTrainNetwork(trainState,railGraph,keys,dt);return}
