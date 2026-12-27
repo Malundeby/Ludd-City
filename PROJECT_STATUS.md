@@ -229,3 +229,19 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   avatar appearance selection, better roads/airport taxiing, optional
   device tilt, audio and cross-device measurement. Keep main playable;
   local executor offline, remote authoritative until safely reconciled.
+
+## Cockpit interaction checkpoint (0.3.4 revision)
+- Original lightweight generic cockpit, six working numbered start
+  switches and three extra roof switches (lamp, belt indicator, instrument
+  illumination). One instanced button mesh with ray picking, compact
+  material batches and two small label textures. The roof extras are local
+  cosmetic controls, not actual cabin aircraft systems. Accessible HTML
+  controls retained. No real aircraft-specific procedures.
+- Inside camera can turn and tilt from the pilot seat. The 3D button layout
+  initially overlapped touch movement controls; corrected by moving the
+  main panel switches inward and upward.
+- 52 Node tests, build, real peer browser, rescue, autoland and actual
+  front + overhead 3D button click test all passed on branch 0622ae0,
+  workflow 52163322171. Separate flytest untouched. No physical iPad
+  test or new server/database changes. Next: improve cabin and avatar,
+  assess real-device touch layout and frame pacing.
