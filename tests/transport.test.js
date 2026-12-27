@@ -77,3 +77,26 @@ test('ferry spawns offshore of a rotated pier; hull cannot pass through harbor',
  const small=makeWatercraft({x:640,z:10},[],[harbor],false);
  assert.equal(small.waterKind,'harbor');assert.ok(canNavigateWater(small,small.x,small.z,[],[harbor]));
 });
+
+import {makeRailNetwork,makeCityTrain,sampleTrainBehind} from '../src/transport.js';
+import {trainCarModel} from '../src/vehicle-meshes.js';
+test('coaches follow a remembered 90-degree connection instead of rotating as a rigid body',()=>{
+ const t1={id:1,x:0,z:0,x2:40,z2:0},t2={id:2,x:40,z:0,x2:40,z2:50};
+ const graph=makeRailNetwork([t1,t2]),s=makeCityTrain(t1);
+ assert.equal(s.distance,30);assert.ok(sampleTrainBehind(s,graph,29.5));
+ for(let i=0;i<400&&!(s.trackId===2&&s.distance>=7);i++)stepTrainNetwork(s,graph,{...keys,up:true});
+ assert.equal(s.trackId,2);assert.ok(s.distance>=7&&s.distance<10);
+ const front=sampleTrainBehind(s,graph,0),coach=sampleTrainBehind(s,graph,12),rear=sampleTrainBehind(s,graph,24);
+ assert.equal(front.x,40);assert.ok(front.z>0);
+ assert.equal(coach.z,0);assert.equal(rear.z,0);assert.ok(coach.x>rear.x&&coach.x<40);
+ assert.notEqual(front.yaw,coach.yaw);
+ for(let i=0;i<1000;i++)stepTrainNetwork(s,graph,{...keys,down:true});
+ assert.equal(s.trackId,1);assert.equal(s.x,0);assert.equal(s.speed,0);
+ assert.equal(sampleTrainBehind(s,graph,12),null);
+});
+test('short rail or demolished link never places a coach off-track',()=>{
+ const short={id:3,x:0,z:0,x2:10,z2:0},s=makeCityTrain(short);
+ const graph=makeRailNetwork([short]);assert.equal(sampleTrainBehind(s,graph,12),null);
+ stepTrainNetwork(s,makeRailNetwork([]),{...keys,up:true});assert.equal(s.speed,0);
+ for(const car of [trainCarModel(true),trainCarModel(false)]){assert.ok(car.children.length<=4);assert.ok(car.children.every(x=>x.geometry.attributes.position.count>0))}
+});
