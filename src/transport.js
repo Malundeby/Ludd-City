@@ -57,7 +57,7 @@ export function stepRescueFlight(s,dt=1/60){
  s.elapsed=Math.min(s.duration,s.elapsed+Math.max(0,Math.min(.1,dt)));
  const t=s.elapsed/s.duration;
  s.x=s.fromX+(s.toX-s.fromX)*t;s.z=s.fromZ+(s.toZ-s.fromZ)*t;
- s.y=125-78*t+16*Math.sin(Math.PI*t);s.done=t>=1;return s;
+ s.y=125-78*t+16*Math.sin(Math.PI*t);s.done=t>=1;if(s.done){s.x=s.toX;s.z=s.toZ;s.y=47}return s;
 }
 export function makeBoat(z=0){return {x:920,z:clamp(z,-1850,1850),yaw:0,speed:0}}
 export function stepBoat(s,keys,power,dt=1/60){
