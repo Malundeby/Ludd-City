@@ -245,3 +245,27 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   workflow 52163322171. Separate flytest untouched. No physical iPad
   test or new server/database changes. Next: improve cabin and avatar,
   assess real-device touch layout and frame pacing.
+
+## Avatar wardrobe and peer appearance checkpoint (0.3.4 revision)
+- 1,200 original preset combinations: five shirts, four skin tones, five
+  hair colors, four trousers, and three hat choices. Existing local styles
+  migrate safely; wardrobe choices stored per device with a lightweight CSS
+  preview (no additional WebGL context). No profile names or free-text assets.
+- Batched static avatar geometry shared across up to four clients, independent
+  materials and articulated legs. Remote materials disposed on leave/mode
+  switch; no remote avatar changes local colors. Local and remote car
+  variants now visible independently.
+- Optional bounded integer `look` in ephemeral 5 Hz pose messages; old
+  clients without look remain valid. Invalid mode/look combinations rejected.
+  No new database fields or authorization changes; cosmetics are visual-only.
+- Branch a960798: 55 Node tests and build, real four-peer WebRTC smoke
+  (workflow 52164653439), actual disposable PostgreSQL integration,
+  four authenticated browser clients with six links, and two rendered city
+  clients testing persisted wardrobe, remote cosmetic code, remote van,
+  aircraft and leave (workflow 52164653476) all succeeded.
+- Production Pages retains local-only default. This is not live external
+  multiplayer or physical iPad verification. Local executor offline; no
+  change to live Neon, no proposed prices confirmed. Appearance is per
+  device, not server-persisted and no initial forced wardrobe screen.
+- Next: real cabin room interaction, improved light/seat controls, then
+  roads and airport handling. Keep physical iPad gate pending.
