@@ -8,7 +8,7 @@ url='http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
     page=browser.new_page()
-    page.goto(url+'/README.md')
+    page.goto(url+'/tests/')
     result=page.evaluate("""async()=>{
       const {PeerMesh}=await import('/src/peer-mesh.js');
       const roster=[{id:'a',epoch:'a-1'},{id:'b',epoch:'b-1'},{id:'c',epoch:'c-1'},{id:'d',epoch:'d-1'}];
