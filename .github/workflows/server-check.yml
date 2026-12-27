@@ -17,3 +17,30 @@ jobs:
       - run: |
           node --input-type=module -e 'import handler from "./server/vercel/entry.js"; const response = await handler.fetch(new Request("https://example.test/api/snapshot")); if(response.status!==503) throw Error("Unconfigured API must fail closed"); console.log("Vercel adapter imports and fails closed without secrets.")'
       - run: npm --prefix server/vercel audit --omit=dev
+
+  postgres-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ludd_test
+          POSTGRES_USER: ludd_test
+          POSTGRES_PASSWORD: ci-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ludd_test -d ludd_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LUDD_TEST_DATABASE_URL: postgresql://ludd_test:ci-test-only@127.0.0.1:5432/ludd_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix server/vercel ci --omit=dev --ignore-scripts --no-audit
+      - run: node server/integration.mjs
