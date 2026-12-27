@@ -166,7 +166,7 @@ function startVehicle(m){
 function updateSwitches(){
  const visible=airMode()&&aircraft.started<6&&!aircraft.crashed;$('switches').hidden=!visible;
  if(airMode())for(const [i,b] of [...$('switches').children].entries()){b.disabled=i!==aircraft.started;b.classList.toggle('selected',i<aircraft.started)}
- $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!rescueFlight;$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);
+ $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);
 }
 for(const [i,label] of FLIGHT_BUTTONS.entries()){const b=document.createElement('button');b.textContent=(i+1)+' '+label;b.onclick=()=>{if(aircraftSwitch(aircraft,i)){updateSwitches();if(aircraft.started===6)status('Fly! Piler styrer. Gass gir fart.')}};$('switches').append(b)}
 $('autopilot').onclick=()=>{if(vehicleCamera===3)return;if(!aircraft||aircraft.started!==6||aircraft.crashed)return;aircraft.autopilot=!aircraft.autopilot;$('autopilot').textContent='Autopilot: '+(aircraft.autopilot?'på':'av')};
