@@ -150,7 +150,7 @@ export function cabinModel(){
  compact(g);
  const door=mesh(g,box,'#8fa3a4',1.34,.05,8.20,1.2,3.03,.12);door.name='lavatory-door';
  const belt=mesh(g,box,'#54636b',0,1.39,7.95,.56,.19,.09);belt.name='cabin-belt-indicator';
- g.userData.cabinSignature='';return g;
+ door.geometry.computeBoundingSphere();belt.geometry.computeBoundingSphere();g.userData.cabinSignature='';return g;
 }
 export function setCabinVisuals(cabin,{doorOpen=false,light=false,belt=false}={}){
  const signature=[doorOpen,light,belt].join(',');if(cabin.userData.cabinSignature===signature)return;
