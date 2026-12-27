@@ -7,6 +7,8 @@ import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRail
 import {SharedCityClient} from './shared-client.js';
 import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
+import {encodeStyle,decodeStyle,STYLE_FIELDS} from './appearance.js';
+import {createAvatar,applyAvatarStyle,poseAvatar,disposeAvatar} from './avatar.js';
 import {aircraftCockpit,setCockpitIndicators,cockpitButtonAt,COCKPIT_EXTRAS} from './cockpit.js';
 import {aircraftModel,boatModel,trainCarModel,cabinModel,ferryModel,carModel,carCabinModel,CAR_TYPES} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
@@ -77,22 +79,18 @@ function rebuild(){
 const previewMat=new THREE.MeshBasicMaterial({color:'#f5d376',transparent:true,opacity:.55,depthWrite:false});
 const preview=mesh(box,previewMat,0,1.25,0,1,.45,1);preview.visible=false;
 const roadDot=mesh(cylinder,new THREE.MeshBasicMaterial({color:'#ffda72'}),0,1.35,0,2,.5,2);roadDot.visible=false;
-const avatar=new THREE.Group();scene.add(avatar);
-const skin=mat('#f0bf93'),shirt=mat('#2e748c');
-mesh(sphere,skin,0,2.6,0,.43,.48,.43,avatar);
-mesh(sphere,mat('#4e392b'),0,2.86,.06,.45,.25,.43,avatar);
-mesh(box,shirt,0,1.75,0,.82,1.08,.5,avatar);
-for(const x of [-.55,.55]){mesh(box,shirt,x,1.64,0,.24,.75,.35,avatar);mesh(sphere,skin,x,1.18,0,.15,.18,.15,avatar)}
-for(const x of [-.15,.15])mesh(sphere,mat('#293944'),x,2.65,-.39,.055,.055,.035,avatar);
-try{const style=JSON.parse(localStorage.getItem('ludd-city-style')||'{}');for(const [id,m,key] of [['shirt-color',shirt,'shirt'],['skin-color',skin,'skin']]){const el=$(id);if([...el.options].some(o=>o.value===style[key]))el.value=style[key];m.color.set(el.value)}}catch{}
-function saveStyle(){shirt.color.set($('shirt-color').value);skin.color.set($('skin-color').value);try{localStorage.setItem('ludd-city-style',JSON.stringify({shirt:$('shirt-color').value,skin:$('skin-color').value}))}catch{}}
-$('shirt-color').onchange=$('skin-color').onchange=saveStyle;
+let avatarLook=0;try{avatarLook=encodeStyle(JSON.parse(localStorage.getItem('ludd-city-style')||'{}'))}catch{}
+const avatarModel=createAvatar(avatarLook),avatar=avatarModel.root;scene.add(avatar);
+const styleKeys=Object.keys(STYLE_FIELDS),wardrobePreview=$('wardrobe-preview');
+function refreshWardrobe(){const style=decodeStyle(avatarLook);for(const key of styleKeys){$(key+'-color').value=style[key];if(key!=='hat')wardrobePreview.style.setProperty('--'+key,style[key])}wardrobePreview.dataset.hat=style.hat;canvas.dataset.avatarStyle=String(avatarLook);applyAvatarStyle(avatarModel,avatarLook)}
+function saveStyle(){avatarLook=encodeStyle(Object.fromEntries(styleKeys.map(key=>[key,$(key+'-color').value])));refreshWardrobe();try{localStorage.setItem('ludd-city-style',JSON.stringify(decodeStyle(avatarLook)))}catch{}}
+for(const key of styleKeys)$(key+'-color').onchange=saveStyle;refreshWardrobe();
 $('sound').onclick=async()=>{$('sound').textContent='Lyd: '+(await sound.toggle()?'på':'av')};
-const legs=[];for(const x of [-.23,.23])legs.push(mesh(box,mat('#34495c'),x,.72,0,.31,1.05,.34,avatar));
 let carKind='city';try{const saved=localStorage.getItem('ludd-city-car');if(CAR_TYPES.includes(saved))carKind=saved}catch{}
-let car=carModel(carKind),carCabin=null;const carModels=new Map([[carKind,car]]);scene.add(car);car.visible=false;
+const carModels=new Map();function getCarModel(kind){if(!CAR_TYPES.includes(kind))kind='city';if(!carModels.has(kind)){const model=carModel(kind);model.visible=false;carModels.set(kind,model);scene.add(model)}return carModels.get(kind)}
+let car=getCarModel(carKind),carCabin=null;
 $('car-type').value=carKind;canvas.dataset.carType=carKind;
-$('car-type').onchange=()=>{const kind=$('car-type').value;if(!CAR_TYPES.includes(kind)||kind===carKind)return;car.visible=false;carKind=kind;if(!carModels.has(kind)){const model=carModel(kind);model.visible=false;carModels.set(kind,model);scene.add(model)}car=carModels.get(kind);canvas.dataset.carType=kind;try{localStorage.setItem('ludd-city-car',kind)}catch{}};
+$('car-type').onchange=()=>{const kind=$('car-type').value;if(!CAR_TYPES.includes(kind)||kind===carKind)return;car.visible=false;carKind=kind;car=getCarModel(kind);canvas.dataset.carType=kind;try{localStorage.setItem('ludd-city-car',kind)}catch{}};
 const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainCarModel(true),coach=trainCarModel(),trainCars=[coach,coach.clone(true)];const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,...trainCars,cabin);
 let cabinX=0,cabinZ=0,toiletUsed=false,flightCockpit=null,cockpitExtras=[false,false,true];
 let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1,landingAirportSignature='';const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
@@ -235,7 +233,7 @@ function move(dt){
  const desired=f*(mode==='walk'?5:24);actor.speed+=(desired-actor.speed)*Math.min(1,dt*(mode==='walk'?10:2));
  const x=THREE.MathUtils.clamp(actor.x-Math.sin(actor.heading)*actor.speed*dt,LAND.minX+2,LAND.maxX-2),z=THREE.MathUtils.clamp(actor.z-Math.cos(actor.heading)*actor.speed*dt,LAND.minZ+2,LAND.maxZ-2);
  const o=hitIndexed(cityIndex,x,z);if(!o||['road','rail','park','airport','beach','harbor'].includes(o.kind)){actor.x=x;actor.z=z}else {const current=hitIndexed(cityIndex,actor.x,actor.z);if(current?.id===o.id){actor.x=x;actor.z=z}else actor.speed=0}
- for(let i=0;i<legs.length;i++)legs[i].rotation.x=Math.sin(performance.now()/110+i*Math.PI)*Math.min(.6,Math.abs(actor.speed)*.14);
+ poseAvatar(avatarModel,performance.now()/110,mode==='walk'?Math.min(.6,Math.abs(actor.speed)*.14):0);
 }
 $('settings').onclick=()=>{clearKeys();$('menu').hidden=false};$('close-menu').onclick=()=>{$('menu').hidden=true};
 $('quality').onchange=()=>{quality=$('quality').value;scale={low:.65,medium:.9,high:1.25,auto:.75}[quality];resize()};
@@ -308,29 +306,35 @@ function localPeerPose(){
  if(airMode()&&aircraft)return {mode,x:aircraft.x,y:aircraft.y,z:aircraft.z,yaw:aircraft.yaw};
  if(waterMode()&&boatState)return {mode,x:boatState.x,y:boatState.y??-.6,z:boatState.z,yaw:boatState.yaw};
  if(mode==='train'&&trainState)return {mode,x:trainState.x,y:1,z:trainState.z,yaw:trainState.yaw};
- return {mode:mode==='drive'?'drive':'walk',x:actor.x,y:1,z:actor.z,yaw:actor.heading};
+ return {mode:mode==='drive'?'drive':'walk',x:actor.x,y:1,z:actor.z,yaw:actor.heading,look:mode==='drive'?CAR_TYPES.indexOf(carKind):avatarLook};
 }
+function removePeerVisual(p){scene.remove(p.model);if(p.avatar)disposeAvatar(p.avatar)}
 function clearPeerVisuals(){
- for(const p of peerVisuals.values())scene.remove(p.model);
- peerVisuals.clear();if(canvas.dataset.remoteVisible!=='0')canvas.dataset.remoteVisible='0';canvas.dataset.remoteModes='';
+ for(const p of peerVisuals.values())removePeerVisual(p);
+ peerVisuals.clear();if(canvas.dataset.remoteVisible!=='0')canvas.dataset.remoteVisible='0';canvas.dataset.remoteModes='';canvas.dataset.remoteLooks='';
 }
 function drawPeerVisuals(now){
  if(!peerSession?.mesh||!localCity||!shared?.token){if(peerVisuals.size)clearPeerVisuals();return}
  peerSession.publish(localPeerPose());
- const poses=peerSession.samples(now),live=new Set(),models={walk:avatar,drive:car,boat,ferry,train,plane:passengerPlane,jet:jetPlane};
+ const poses=peerSession.samples(now),live=new Set(),models={boat,ferry,train,plane:passengerPlane,jet:jetPlane};
  let visible=0;const visibleModes=[];
  for(const pose of poses){
   live.add(pose.id);let remote=peerVisuals.get(pose.id);
-  if(!remote||remote.mode!==pose.mode){
-   if(remote)scene.remove(remote.model);
-   const template=models[pose.mode];if(!template)continue;
-   const model=template.clone(true);scene.add(model);remote={mode:pose.mode,model};peerVisuals.set(pose.id,remote);
+  const look=pose.look??0;
+  if(!remote||remote.mode!==pose.mode||pose.mode==='drive'&&remote.look!==look){
+   if(remote)removePeerVisual(remote);
+   let model,playerAvatar=null;
+   if(pose.mode==='walk'){playerAvatar=createAvatar(look);model=playerAvatar.root}
+   else{const template=pose.mode==='drive'?getCarModel(CAR_TYPES[look]||'city'):models[pose.mode];if(!template)continue;model=template.clone(true)}
+   scene.add(model);remote={mode:pose.mode,look,model,avatar:playerAvatar,lastX:pose.x,lastZ:pose.z};peerVisuals.set(pose.id,remote);
   }
+  if(remote.avatar){applyAvatarStyle(remote.avatar,look);const moved=Math.hypot(pose.x-remote.lastX,pose.z-remote.lastZ)>.002;poseAvatar(remote.avatar,now/110,moved?.48:0);remote.lastX=pose.x;remote.lastZ=pose.z;remote.look=look}
   remote.model.position.set(pose.x,pose.y,pose.z);remote.model.rotation.set(0,pose.yaw,0);
   remote.model.visible=camera.position.distanceToSquared(remote.model.position)<850*850;
   if(remote.model.visible){visible++;visibleModes.push(pose.mode)}
  }
- for(const [id,p] of peerVisuals)if(!live.has(id)){scene.remove(p.model);peerVisuals.delete(id)}
+ for(const [id,p] of peerVisuals)if(!live.has(id)){removePeerVisual(p);peerVisuals.delete(id)}
+ const looks=[...peerVisuals.values()].filter(p=>p.model.visible&&(p.mode==='walk'||p.mode==='drive')).map(p=>p.mode+':'+p.look).sort().join(',');if(canvas.dataset.remoteLooks!==looks)canvas.dataset.remoteLooks=looks;
  const count=String(visible),modes=visibleModes.sort().join(',');if(canvas.dataset.remoteVisible!==count)canvas.dataset.remoteVisible=count;if(canvas.dataset.remoteModes!==modes)canvas.dataset.remoteModes=modes;
 }
 function peerUI(state,count){
