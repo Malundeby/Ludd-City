@@ -129,27 +129,82 @@ export function stepTrain(s,track,keys,dt=1/60){
  if((s.distance===0&&s.speed<0)||(s.distance===length&&s.speed>0))s.speed=0;
  const t=s.distance/length;s.x=track.x+(track.x2-track.x)*t;s.z=track.z+(track.z2-track.z)*t;return s;
 }
-// Follow connected rail endpoints. Reversing preserves the train's orientation.
-// At a junction choose the straightest connected continuation.
-export function stepTrainNetwork(s,tracks,keys,dt=1/60){
- let track=tracks.find(t=>t.id===s.trackId);if(!track)return s;
- s.direction=s.direction||1;const desired=((+keys.up)-(+keys.down))*18;
- s.speed=lerp(s.speed,desired,2,dt);
- let length=trackLength(track),next=s.distance+s.speed*s.direction*dt;
- if(next<0||next>length){
-  const end=next>length,ex=end?track.x2:track.x,ez=end?track.z2:track.z;
-  const mx=(track.x2-track.x)/length*(end?1:-1),mz=(track.z2-track.z)/length*(end?1:-1);
-  let best=null;
-  for(const t of tracks){if(t.id===track.id)continue;const l=trackLength(t);if(l<1)continue;
-   for(const start of [true,false]){
-    const x=start?t.x:t.x2,z=start?t.z:t.z2,gap=Math.hypot(x-ex,z-ez);if(gap>5)continue;
-    const dx=(t.x2-t.x)/l*(start?1:-1),dz=(t.z2-t.z)/l*(start?1:-1),score=mx*dx+mz*dz-gap*.05;
-    if(score>-.6&&(!best||score>best.score))best={t,start,score,l};
-   }
-  }
-  if(best){const overflow=Math.abs(next-(end?length:0));track=best.t;length=best.l;s.trackId=track.id;s.direction=(best.start?1:-1)*(s.speed>=0?1:-1);next=best.start?overflow:length-overflow}
-  else{s.speed=0;next=clamp(next,0,length)}
+// Rail adjacency is cached when the city changes, not searched across the
+// whole town in every frame. A small endpoint bucket cap bounds pathological
+// cities with hundreds of overlapping rail endpoints.
+const RAIL_GAP=5,railKey=(track,end)=>track.id+':'+(end?'1':'0');
+const endpoint=(t,end)=>({x:end?t.x2:t.x,z:end?t.z2:t.z});
+function continuation(track,end,candidate,enterEnd){
+ if(candidate.id===track.id)return null;const length=trackLength(track),l=trackLength(candidate);if(length<1||l<1)return null;
+ const a=endpoint(track,end),b=endpoint(candidate,enterEnd),gap=Math.hypot(a.x-b.x,a.z-b.z);if(gap>RAIL_GAP)return null;
+ const mx=(track.x2-track.x)/length*(end?1:-1),mz=(track.z2-track.z)/length*(end?1:-1);
+ const dx=(candidate.x2-candidate.x)/l*(enterEnd?-1:1),dz=(candidate.z2-candidate.z)/l*(enterEnd?-1:1),score=mx*dx+mz*dz-gap*.05;
+ return score>-.6?{track:candidate,enterEnd,score,length:l}:null;
+}
+const bestFirst=(a,b)=>b.score-a.score||a.track.id-b.track.id||Number(a.enterEnd)-Number(b.enterEnd);
+export function makeRailNetwork(tracks){
+ const byId=new Map(),buckets=new Map(),adjacent=new Map();
+ const cell=(x,z)=>Math.floor(x/RAIL_GAP)+','+Math.floor(z/RAIL_GAP);
+ for(const track of tracks){if(trackLength(track)<1)continue;byId.set(track.id,track);
+  for(const end of [false,true]){const p=endpoint(track,end),key=cell(p.x,p.z);if(!buckets.has(key))buckets.set(key,[]);const bucket=buckets.get(key);if(bucket.length<64)bucket.push({track,end})}
  }
- s.distance=clamp(next,0,length);const t=s.distance/length;s.x=track.x+(track.x2-track.x)*t;s.z=track.z+(track.z2-track.z)*t;
- s.yaw=Math.atan2((track.x-track.x2)*s.direction,(track.z-track.z2)*s.direction);return s;
+ for(const track of byId.values())for(const end of [false,true]){
+  const p=endpoint(track,end),cx=Math.floor(p.x/RAIL_GAP),cz=Math.floor(p.z/RAIL_GAP),options=[];
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const c of buckets.get((cx+dx)+','+(cz+dz))||[]){
+   const next=continuation(track,end,c.track,c.end);if(next)options.push(next);
+  }
+  options.sort(bestFirst);adjacent.set(railKey(track,end),options.slice(0,8));
+ }
+ return {byId,adjacent};
+}
+function railById(network,id){return Array.isArray(network)?network.find(t=>t.id===id):network.byId.get(id)}
+function railChoice(s,network,track,end){
+ let choices;
+ if(Array.isArray(network)){choices=[];for(const t of network)for(const enterEnd of [false,true]){const c=continuation(track,end,t,enterEnd);if(c)choices.push(c)}choices.sort(bestFirst)}
+ else choices=network.adjacent.get(railKey(track,end))||[];
+ const remembered=s.connections?.get(railKey(track,end));
+ return choices.find(c=>c.track.id===remembered?.id&&c.enterEnd===remembered?.end)||choices[0]||null;
+}
+function railPose(track,direction,distance){
+ const t=distance/trackLength(track);
+ return {x:track.x+(track.x2-track.x)*t,z:track.z+(track.z2-track.z)*t,yaw:Math.atan2((track.x-track.x2)*direction,(track.z-track.z2)*direction)};
+}
+export function makeCityTrain(track){
+ const s=makeTrain(track);s.direction=1;s.distance=Math.min(24,trackLength(track));
+ Object.assign(s,railPose(track,s.direction,s.distance));return s;
+}
+// Follow the straightest connection, remembering chosen links for reversal
+// and coach placement. Old or demolished links are validated against graph.
+export function stepTrainNetwork(s,network,keys,dt=1/60){
+ let track=railById(network,s.trackId);if(!track){s.speed=0;return s}
+ s.direction=s.direction||1;const desired=((+keys.up)-(+keys.down))*18;
+ s.speed=lerp(s.speed,desired,2,dt);let length=trackLength(track),next=s.distance+s.speed*s.direction*dt;
+ if(next<0||next>length){
+  const end=next>length,best=railChoice(s,network,track,end);
+  if(best){
+   const overflow=Math.abs(next-(end?length:0)),previous=track;
+   s.connections=s.connections||new Map();
+   s.connections.set(railKey(previous,end),{id:best.track.id,end:best.enterEnd});
+   s.connections.set(railKey(best.track,best.enterEnd),{id:previous.id,end});
+   track=best.track;length=best.length;s.trackId=track.id;
+   s.direction=(best.enterEnd?-1:1)*(s.speed>=0?1:-1);
+   next=best.enterEnd?length-overflow:overflow;
+  }else{s.speed=0;next=clamp(next,0,length)}
+ }
+ s.distance=clamp(next,0,length);Object.assign(s,railPose(track,s.direction,s.distance));return s;
+}
+// Walk backward along the occupied graph to place each carriage separately.
+// Return null if the constructed track is too short, rather than placing a
+// coach on a road or grass. At most 12 short segments for one coach.
+export function sampleTrainBehind(s,network,offset){
+ if(!Number.isFinite(offset)||offset<0)return null;
+ let track=railById(network,s.trackId),distance=s.distance,direction=s.direction||1,remaining=offset;
+ for(let n=0;n<12&&track;n++){
+  const length=trackLength(track),available=direction>0?distance:length-distance;
+  if(remaining<=available+.00001)return railPose(track,direction,clamp(distance-remaining*direction,0,length));
+  remaining-=available;
+  const best=railChoice(s,network,track,direction<0);if(!best)return null;
+  track=best.track;distance=best.enterEnd?best.length:0;direction=best.enterEnd?1:-1;
+ }
+ return null;
 }
