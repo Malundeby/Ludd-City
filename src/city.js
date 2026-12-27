@@ -170,24 +170,24 @@ function startVehicle(m){
 function updateLandingUI(){
  const flying=airMode()&&aircraft&&!aircraft.crashed,landing=flying&&aircraft.landing;
  const available=flying&&aircraft.started===6&&(!aircraft.ground||landing)&&runways.length>0;
- $('land').hidden=!available;$('land').disabled=!!landing&&landing.phase==='rollout';
+ $('land').hidden=!available;$('land').disabled=!!activeBench||!!landing&&landing.phase==='rollout';$('landing-airport').disabled=!!activeBench;
  $('land').textContent=landing?(landing.phase==='rollout'?'Bremser på rullebanen …':'Avbryt landing'):'Land flyet';
  $('landing-target').hidden=!available||runways.length<2||!!landing;
- $('autopilot').disabled=!!landing;
+ $('autopilot').disabled=!!activeBench||!!landing;
  if(landing)$('autopilot').textContent='Autopilot: lander';
  const signature=runways.map(o=>o.id).join(',');
  if(landingAirportSignature!==signature){landingAirportSignature=signature;const el=$('landing-airport'),old=el.value;el.replaceChildren(new Option('Nærmeste','nearest'));runways.forEach((o,i)=>el.append(new Option('Flyplass '+(i+1),String(o.id))));if([...el.options].some(o=>o.value===old))el.value=old}
 }
 $('land').onclick=()=>{
- if(!airMode()||!aircraft||aircraft.crashed)return;
+ if(activeBench||!airMode()||!aircraft||aircraft.crashed)return;
  if(aircraft.landing){if(cancelAutoLanding(aircraft)){$('autopilot').textContent='Autopilot: av';updateLandingUI();status('Landingen er avbrutt. Du styrer selv.')}return}
  const wanted=$('landing-airport').value,airport=runways.find(o=>String(o.id)===wanted)||[...runways].sort((a,b)=>Math.hypot(a.x-aircraft.x,a.z-aircraft.z)-Math.hypot(b.x-aircraft.x,b.z-aircraft.z))[0];
  if(beginAutoLanding(aircraft,airport)){vehicleCamera=0;orbit=0;clearKeys();$('vehicle-camera').textContent='Kamera: ute';updateSwitches();status('Flyet lander automatisk på flyplassen.')}
 };
 function updateSwitches(){
  const visible=airMode()&&aircraft.started<6&&!aircraft.crashed;$('switches').hidden=!visible;
- if(airMode())for(const [i,b] of [...$('switches').children].entries()){b.disabled=i!==aircraft.started;b.classList.toggle('selected',i<aircraft.started)}
- $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);updateLandingUI();
+ if(airMode())for(const [i,b] of [...$('switches').children].entries()){b.disabled=!!activeBench||i!==aircraft.started;b.classList.toggle('selected',i<aircraft.started)}
+ $('rescue').hidden=!(airMode()&&aircraft.crashed);$('rescue').disabled=!!activeBench||!!rescueFlight;$('rescue').textContent=rescueFlight?'Bergingsfly på vei …':'Ring gratis bergingsfly';$('vehicle-camera').disabled=!!activeBench||!!rescueFlight||(airMode()&&aircraft.crashed);$('toilet').hidden=!(mode==='plane'&&vehicleCamera===3&&cabinZ>7);updateLandingUI();
 }
 for(const [i,label] of FLIGHT_BUTTONS.entries()){const b=document.createElement('button');b.textContent=(i+1)+' '+label;b.onclick=()=>{if(aircraftSwitch(aircraft,i)){updateSwitches();if(aircraft.started===6)status('Fly! Piler styrer. Gass gir fart.')}};$('switches').append(b)}
 $('autopilot').onclick=()=>{if(vehicleCamera===3)return;if(!aircraft||aircraft.started!==6||aircraft.crashed||aircraft.landing)return;aircraft.autopilot=!aircraft.autopilot;$('autopilot').textContent='Autopilot: '+(aircraft.autopilot?'på':'av')};
