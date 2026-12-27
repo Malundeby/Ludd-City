@@ -1,6 +1,7 @@
 // Trusted server adapter. No per-frame movement in PostgreSQL.
 // Signal payloads can contain private ICE addresses: never log them; only
-// authenticated intended recipients receive them, for at most 90 seconds.
+// authenticated intended recipients can read them, for at most 90 seconds.
+// Expired rows are cleaned on active joins/polls; schedule an idle purge before deployment.
 import {randomUUID} from 'node:crypto';
 import {tokenDigest} from './auth.js';
 import {validCityId as uuid} from './login.js';
@@ -55,7 +56,7 @@ export function pollPeer(pool,token,body){
   // IDs are delivered strictly after the receiver's own cursor. Repeating an
   // uncertain poll returns the same messages until expiry. Only this epoch's
   // mailbox is visible. Never expose other players' candidates.
-  const {rows:messages}=await db.query("SELECT id::text AS id,sender_id AS from,sender_epoch AS \"fromEpoch\",recipient_id AS to,recipient_epoch AS \"toEpoch\",type,payload FROM ludd_city.peer_signal WHERE city_id=$1 AND recipient_id=$2 AND recipient_epoch=$3 AND id>$4::bigint AND created_at>now()-interval '90 seconds' ORDER BY id LIMIT 64",[p.city_id,p.player_id,p.epoch,cursor]);
+  const {rows:messages}=await db.query("SELECT m.id::text AS id,m.sender_id AS \"from\",m.sender_epoch AS \"fromEpoch\",m.recipient_id AS \"to\",m.recipient_epoch AS \"toEpoch\",m.type,m.payload FROM ludd_city.peer_signal m JOIN ludd_city.peer_presence sp ON sp.player_id=m.sender_id AND sp.epoch=m.sender_epoch AND sp.city_id=m.city_id JOIN ludd_city.session ss ON ss.token_digest=sp.session_digest AND ss.player_id=sp.player_id JOIN ludd_city.player sender ON sender.id=sp.player_id WHERE m.city_id=$1 AND m.recipient_id=$2 AND m.recipient_epoch=$3 AND m.id>$4::bigint AND m.created_at>now()-interval '90 seconds' AND sp.touched_at>now()-interval '30 seconds' AND ss.expires_at>now() AND NOT sender.disabled ORDER BY m.id LIMIT 64",[p.city_id,p.player_id,p.epoch,cursor]);
   return {ok:true,roster:peers,messages,cursor:messages.at(-1)?.id??cursor};
  });
 }
