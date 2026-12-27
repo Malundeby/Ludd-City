@@ -76,7 +76,7 @@ export class PeerMesh {
    // Bound accepted updates; local vehicle state is never modified by a peer.
    const now=this.now();if(now-p.receivedAt<35)return;
    p.lastSeq=pose.seq;p.receivedAt=now;
-   this.onPose(p.id,{seq:pose.seq,mode:pose.mode,x:pose.x,y:pose.y,z:pose.z,yaw:pose.yaw},now);
+   this.onPose(p.id,{seq:pose.seq,mode:pose.mode,x:pose.x,y:pose.y,z:pose.z,yaw:pose.yaw,...(pose.look===undefined?{}:{look:pose.look})},now);
   };
  }
  handleSignal(s){
@@ -105,7 +105,7 @@ export class PeerMesh {
  publish(pose){
   if(this.closed)return 0;
   const now=this.now();if(!Number.isFinite(now)||now-this.lastSent<1000/POSE_HZ)return 0;
-  const payload={seq:this.seq,mode:pose?.mode,x:pose?.x,y:pose?.y,z:pose?.z,yaw:pose?.yaw};
+  const payload={seq:this.seq,mode:pose?.mode,x:pose?.x,y:pose?.y,z:pose?.z,yaw:pose?.yaw,...(pose?.look===undefined?{}:{look:pose.look})};
   if(!validPose(payload))return 0;
   this.seq++;this.lastSent=now;
   const message=JSON.stringify(payload);let sent=0;
