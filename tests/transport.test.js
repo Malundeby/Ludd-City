@@ -22,3 +22,35 @@ test('train continues over connected rails and stops at end',()=>{
  for(let i=0;i<1000;i++)stepTrainNetwork(s,tracks,{...keys,down:true});assert.equal(s.trackId,1);assert.equal(s.x,0);
  assert.ok(ferryModel().children.length<12);
 });
+
+import {runwaySpawn,runwayUnder,canTouchDown,makeRescueFlight,stepRescueFlight} from '../src/transport.js';
+test('rotated runways accept aligned arcade landings, reject water and sideways approach',()=>{
+ const runway={x:100,z:200,angle:Math.PI/2};
+ const spawn=runwaySpawn(runway);assert.ok(Math.abs(spawn.x-250)<.001);assert.ok(Math.abs(spawn.z-200)<.001);
+ assert.equal(runwayUnder(spawn,[runway]),runway);
+ assert.equal(runwayUnder({...spawn,yaw:Math.PI*1.5},[runway]),runway);
+ assert.equal(runwayUnder({...spawn,yaw:0},[runway]),null);
+ assert.equal(runwayUnder({...spawn,z:260},[runway]),null);
+ assert.equal(canTouchDown({...spawn,speed:48,pitch:-.27},[runway]),true);
+ assert.equal(canTouchDown({...spawn,speed:80,pitch:0},[runway]),false);
+ assert.equal(canTouchDown({x:900,z:0,speed:20,pitch:0},[]),false);
+ const s=makeAircraft({x:runway.x,z:runway.z,y:4.1,yaw:runway.angle});
+ // This fixture starts airborne just above the runway.
+ s.ground=false;s.started=6;s.speed=35;s.pitch=-.2;
+ stepAircraft(s,{...keys,down:true},0,1/60,[runway]);
+ assert.ok(s.ground&&!s.crashed);assert.equal(s.started,0);
+});
+test('rescue flyover completes in fixed time and does not mutate crashed player state',()=>{
+ const crashed=makeAircraft({x:-300,z:200,y:4});crashed.crashed=true;
+ const a=makeRescueFlight(crashed,{x:-800,z:700}),b=makeRescueFlight(crashed,{x:-800,z:700});
+ assert.equal(makeRescueFlight(makeAircraft()),null);
+ assert.ok(a.duration>=4&&a.duration<=9);
+ for(let i=0;i<20;i++)stepRescueFlight(a,1/60);assert.equal(a.done,false);
+ for(let i=0;i<600;i++)stepRescueFlight(a,1/60);
+ for(let i=0;i<10;i++)stepRescueFlight(b,.01);assert.equal(b.done,false);
+ assert.ok(a.done);assert.equal(a.x,a.toX);assert.equal(a.z,a.toZ);assert.ok(crashed.crashed);assert.equal(crashed.x,-300);
+ for(const model of [aircraftModel(false,'damaged'),aircraftModel(true,'damaged'),aircraftModel(false,'rescue')]){
+  assert.ok(model.children.length>0&&model.children.length<12);
+  assert.ok(model.children.every(x=>x.geometry.attributes.position.count>0));
+ }
+});
