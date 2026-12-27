@@ -269,3 +269,24 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   device, not server-persisted and no initial forced wardrobe screen.
 - Next: real cabin room interaction, improved light/seat controls, then
   roads and airport handling. Keep physical iPad gate pending.
+
+## Passenger cabin checkpoint (0.3.4 revision)
+- Bounded fixed-step walking in the aisle, seat and stand actions near rows,
+  camera moves to the selected seat at child-friendly height. Genuine
+  window openings look out at the existing 3D city/terrain.
+- Actual separate lavatory room with sliding access door, toilet and sink;
+  accessible interaction only near cabin rear, exit always possible.
+  Camera moves into the room and back into aisle; local autopilot physics
+  continues while sitting or visiting. No extra external assets.
+- Roof cabin light and seat-belt switch now visibly affect cabin materials
+  and indicator. Neither changes flight physics. Cabin uses fewer than
+  twelve material batches; initially exceeded budget, palette consolidated,
+  and movable meshes have precomputed bounding spheres. Original budget
+  assertion preserved.
+- 58 Node tests, build, four-peer browser smoke, crash + rescue, autoland,
+  physical 3D cockpit clicking, and actual seat/lavatory/continued-flight
+  browser smoke passed on branch 0c3a314 (workflow 52165805887).
+- No claim physical iPad validation or real shared internet city. No new
+  Neon changes. Remaining: road/airport usability, vehicle ride sharing
+  and permission/ownership policy, more detailed models, verified audio
+  and real-device measurement. Track exact build when collecting reports.
