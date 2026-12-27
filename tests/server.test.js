@@ -45,3 +45,13 @@ test('HTTP boundary denies other origins and unauthenticated commands before SQL
  assert.equal((await handler(req('login','https://example.test','POST','x'.repeat(17000)))).status,400);
  assert.equal((await handler(req('login','https://example.test','OPTIONS'))).status,204);
 });
+import {normalizeNick,generateCode,provisionHousehold} from '../server/provision.js';
+test('operator provisioning limits membership, hashes codes, locks admissions',async()=>{
+ const query=[];const client={async query(sql,params){query.push({sql,params});return {rows:[]}},release(){}};
+ const pool={async connect(){return client}};
+ assert.equal(normalizeNick('Test Spiller'),'test spiller');assert.match(generateCode(),/^\d{10}$/);
+ await assert.rejects(provisionHousehold(pool,['same','SAME']));
+ const result=await provisionHousehold(pool,['Mayor Test','Member Test']);const cityRow=query.find(x=>x.sql.startsWith('INSERT INTO ludd_city.city'));
+ const state=JSON.parse(cityRow.params[2]);assert.equal(state.members.length,2);assert.equal(state.admissionsOpen,false);
+ for(const p of result.players){const row=query.find(x=>x.sql.startsWith('INSERT INTO ludd_city.player')&&x.params[0]===p.id);assert.notEqual(row.params[3],p.code);assert.ok(await verifyCode(p.code,row.params[3]))}
+});

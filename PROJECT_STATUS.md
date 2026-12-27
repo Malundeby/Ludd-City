@@ -69,3 +69,7 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Kollisjon i 250 m romlig indeks ved gåing/kjøring. Fasader skjules på avstand. 60 s reproduserbar målerute i den isolerte 200-boligers testbyen med 5 s oppvarming, eksport av JSON, og avbrudd ved skjermendring/bakgrunn.
 - 28 lokale Node-tester og produksjonsbygg bestått. V0.3.0-nettleserprøve bestått på GitHub med Chromium/SwiftShader etter bytte til Ubuntu 24.04; dette er funksjonstest, ikke iPad-ytelse. V0.3.1-nettleserprøven utvides.
 - Sanntidsvalg: Neon-prosjektet bruker Postgres 17, og Neon Realtime-betaen krever 18/19. Ingen oppgradering eller serviceaktivering foretatt. Racing 911 bruker WebRTC, signaling og relay. Se server/REALTIME.md. Første serverklient og interpolasjon er testet, men ikke aktivert på spilleren. Backend er ikke distribuert.
+
+## Backend hosting candidate
+- Vercel API adapter and isolated operator provisioning functions are prepared in server/. The adapter fails closed without server-only environment values; no existing Vercel project or homepage changed. The database remains unconnected to the browser. Dedicated server-package check verifies dependency installation/import without real credentials. Public deployment needs Vercel access, tested lockfile, hosting limits/rate limiting, test account approval and dev integration tests.
+- 29 local tests and production build pass. No owner credentials, session strings, real family identifiers or project ID in repo.
