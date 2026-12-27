@@ -45,3 +45,10 @@ export async function getSnapshot(pool,token){
  const {rows:[row]}=await pool.query('SELECT c.snapshot,p.id AS player_id FROM ludd_city.session s JOIN ludd_city.player p ON p.id=s.player_id JOIN ludd_city.city c ON c.id=p.city_id WHERE s.token_digest=$1 AND s.expires_at>now() AND NOT p.disabled',[digest]);
  return row?{ok:true,state:row.snapshot,playerId:row.player_id}:{ok:false,code:'UNAUTHENTICATED'};
 }
+
+// Revokes only the presenting session. Repeated revocation is harmless.
+export async function revokeSession(pool,token){
+ const digest=tokenDigest(token);if(!digest)return {ok:false,code:'UNAUTHENTICATED'};
+ await pool.query('DELETE FROM ludd_city.session WHERE token_digest=$1',[digest]);
+ return {ok:true};
+}

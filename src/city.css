@@ -6,3 +6,6 @@
 .art.water{background:#c5e5e9;color:#326d86}.art.beach{background:#f1dfac;color:#997d41}.wardrobe{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wardrobe label{font-size:13px}
 
 #bench-cancel{position:absolute;left:50%;top:130px;transform:translateX(-50%);background:#f5d376;color:#173d42;font-weight:700;z-index:3}
+
+#menu #shared-panel{width:auto;max-height:none;padding:12px;background:#244c4f;border:1px solid #ffffff30;border-radius:14px;gap:10px}
+#shared-panel h3,#shared-panel ul{margin:0}#shared-panel form{display:grid;gap:8px}#shared-panel input{width:100%;font:inherit;min-height:44px;background:#f4f5eb;color:#173d42;border:0;border-radius:8px;padding:8px}#shared-panel ul{list-style:none;padding:0;font-size:14px}#shared-panel li{padding:4px 0}

@@ -43,6 +43,9 @@ try{
  const demo={requestId:randomUUID(),command:{type:'demolish',revision:paid.data.state.revision,id:after.data.state.city.objects[0].id}};
  assert.equal((await call('command',demo,mayorToken)).status,200);
  assert.equal((await call('snapshot',undefined)).status,401);
+ assert.equal((await call('logout',{},memberToken)).status,200);
+ assert.equal((await call('snapshot',undefined,memberToken)).status,401);
+ assert.equal((await call('snapshot',undefined,mayorToken)).status,200);
  // Account lock after five invalid attempts. No credentials logged.
  const wrong=guest.code==='0000000000'?'1111111111':'0000000000';
  for(let i=0;i<5;i++)assert.equal((await call('login',{cityId:family.cityId,nickname:guest.nickname,code:wrong})).status,401);

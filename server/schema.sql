@@ -1,4 +1,4 @@
--- NOT APPLIED: run only on a dedicated development branch of the intended Neon project.
+-- Applied only to the approved ludd-city-dev branch. Never run against production without review.
 -- V1: one city snapshot per household, revision guard, hashed credentials and sessions.
 begin;
 create schema if not exists ludd_city;

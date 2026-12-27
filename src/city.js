@@ -4,13 +4,15 @@ import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,makeBoat,stepBoat,makeTrain,stepTrainNetwork,FLIGHT_BUTTONS} from './transport.js';
+import {SharedCityClient} from './shared-client.js';
+import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
 import {aircraftModel,boatModel,trainModel,cabinModel,ferryModel} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
 const status=s=>{$('status').textContent=s};
 const STORAGE='ludd-city-local-v1',sound=new GameSound();
-let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],activeBench=null,benchReport=null;
+let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],activeBench=null,benchReport=null,shared=null,localCity=null,sharedBusy=false,sharedPolling=false;
 try{const raw=localStorage.getItem(STORAGE);if(raw){const parsed=parseCity(raw);if(parsed)city=parsed;else storageOK=false;}}catch{storageOK=false}
-function save(){if(originalCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
+function save(){if(originalCity||localCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
 function showStats(){const s=cityStats(city);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.'}
 let renderer;
 try{const context=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true,stencil:false,powerPreference:'high-performance'});if(!context)throw Error('WebGL 2 mangler');renderer=new THREE.WebGLRenderer({canvas,context,antialias:false,alpha:false});}catch(e){status('3D kunne ikke starte: '+e.message);$('fallback').hidden=false;throw e}
@@ -119,11 +121,11 @@ function updatePreview(){
  if(!pending)return;const err=checkPlacement(city,pending),c=CATALOG[pending.kind],isRoad=isLine(pending.kind);
  preview.visible=true;preview.position.set(isRoad?(pending.x+pending.x2)/2:pending.x,1.25,isRoad?(pending.z+pending.z2)/2:pending.z);
  preview.scale.set(c.width,.45,isRoad?Math.max(1,roadLength(pending)):c.depth);preview.rotation.y=isRoad?Math.atan2(pending.x2-pending.x,pending.z2-pending.z):pending.angle;
- previewMat.color.set(err?'#e76d53':'#f5d376');$('confirm').disabled=!!err;$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('actionbar').hidden=false;status(err||'Ser det riktig ut? Trykk Bygg.');
+ previewMat.color.set(err?'#e76d53':'#f5d376');$('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('actionbar').hidden=false;status(err||'Ser det riktig ut? Trykk Bygg.');
 }
 function tap(e){
- if(mode!=='build'||!selected||activeBench)return;const p=floorAt(e);if(!p)return;
- if(selected==='bulldoze'){const o=hitObject(city,p.x,p.z);if(o&&confirm('Rive '+CATALOG[o.kind].label.toLowerCase()+'?')){bulldoze(city,o.id);rebuild();save();showStats();status('Revet.')}else if(!o)status('Det er ingenting her å rive.');return}
+ if(mode!=='build'||!selected||activeBench)return;if(localCity&&(!shared?.token||sharedBusy||shared.pending)){status('Åpne Innstillinger for å koble til eller prøve forrige handling igjen.');return}const p=floorAt(e);if(!p)return;
+ if(selected==='bulldoze'){const o=hitObject(city,p.x,p.z);if(localCity&&o&&!mayDemolish(shared.snapshot,shared.playerId,o)){status('Du kan bare rive det du har bygget selv.');return}if(o&&confirm('Rive '+CATALOG[o.kind].label.toLowerCase()+'?')){if(localCity){void sharedCommand('demolish',{id:o.id});return}bulldoze(city,o.id);rebuild();save();showStats();status('Revet.')}else if(!o)status('Det er ingenting her å rive.');return}
  if(isLine(selected)){if(!roadStart){clearPending();roadStart=p;roadDot.position.set(p.x,1.35,p.z);roadDot.visible=true;status('Trykk der veien skal slutte.');return}pending={kind:selected,...roadStart,x2:p.x,z2:p.z,angle:0};}
  else pending={kind:selected,...p,angle};
  updatePreview();
@@ -136,7 +138,7 @@ canvas.addEventListener('pointerup',e=>{if(pointer?.id===e.pointerId){if(!pointe
 for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(pointer?.id===e.pointerId)pointer=null});
 canvas.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),42,1250)},{passive:false});
 for(const el of document.querySelectorAll('[data-kind]'))el.onclick=()=>select(el.dataset.kind);
-$('confirm').onclick=()=>{if(!pending)return;const result=place(city,pending);if(!result.ok){status(result.error);return}rebuild();save();showStats();sound.ping();clearPending();status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.')};
+$('confirm').onclick=()=>{if(!pending)return;if(localCity){void sharedCommand('build',{object:{...pending}});return}const result=place(city,pending);if(!result.ok){status(result.error);return}rebuild();save();showStats();sound.ping();clearPending();status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.')};
 $('cancel').onclick=()=>{clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));status('Velg noe å bygge.')};
 $('rotate').onclick=()=>{angle+=Math.PI/4;pending.angle=angle;updatePreview()};
 $('orbit-camera').onclick=()=>{yaw+=Math.PI/4};
@@ -200,10 +202,11 @@ function move(dt){
 $('settings').onclick=()=>{clearKeys();$('menu').hidden=false};$('close-menu').onclick=()=>{$('menu').hidden=true};
 $('quality').onchange=()=>{quality=$('quality').value;scale={low:.65,medium:.9,high:1.25,auto:.75}[quality];resize()};
 $('weather').onclick=()=>{weather=(weather+1)%5;const colors=['#b0d6e3','#152b45','#879ca7','#758f9f','#b7cbd2'];scene.background.set(colors[weather]);scene.fog.color.set(colors[weather]);ambient.intensity=[2.1,.65,1.4,1.3,1.8][weather];sun.intensity=[2,.2,.65,.4,.8][weather];particleMat.size=weather===3?.75:1.5;$('weather').textContent='Vær: '+['sol','natt','overskyet','regn','snø'][weather]};
-$('export-city').onclick=()=>{if(originalCity){alert('Testbyen lagres ikke. Gå tilbake til din egen by først.');return}const url=URL.createObjectURL(new Blob([JSON.stringify(city,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ludd-city.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
-$('import-city').onchange=async e=>{if(originalCity){alert('Gå tilbake til din egen by først.');e.target.value='';return}const f=e.target.files[0];if(!f)return;if(f.size>2000000){alert('Filen er for stor.');return}const imported=parseCity(await f.text());if(!imported){alert('Dette er ikke en gyldig byfil.');return}if(confirm('Erstatte byen med den lagrede byen?')){setMode('build');city=imported;storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}e.target.value=''};
-$('clear-city').onclick=()=>{if(originalCity){alert('Gå tilbake til din egen by først.');return}if(confirm('Slette den lokale byen og starte på nytt?')){setMode('build');city=newCity();storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}};
+$('export-city').onclick=()=>{if(localCity){alert('Fellesbyen kan ikke eksporteres her.');return}if(originalCity){alert('Testbyen lagres ikke. Gå tilbake til din egen by først.');return}const url=URL.createObjectURL(new Blob([JSON.stringify(city,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ludd-city.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
+$('import-city').onchange=async e=>{if(localCity){e.target.value='';return}if(originalCity){alert('Gå tilbake til din egen by først.');e.target.value='';return}const f=e.target.files[0];if(!f)return;if(f.size>2000000){alert('Filen er for stor.');return}const imported=parseCity(await f.text());if(!imported){alert('Dette er ikke en gyldig byfil.');return}if(!localCity&&confirm('Erstatte byen med den lagrede byen?')){setMode('build');city=imported;storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}e.target.value=''};
+$('clear-city').onclick=()=>{if(localCity)return;if(originalCity){alert('Gå tilbake til din egen by først.');return}if(confirm('Slette den lokale byen og starte på nytt?')){setMode('build');city=newCity();storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}};
 $('demo-city').onclick=()=>{
+ if(localCity)return;
  if(originalCity){setMode('build');city=originalCity;originalCity=null;aim.set(-650,1,0);distance=180;$('demo-city').textContent='Prøv stor testby';$('save-label').textContent=storageOK?'Lagret på enheten':'Kun i denne økten'}
  else{save();originalCity=city;city=makeDemoCity();setMode('build');aim.set(-900,1,-30);distance=550;$('demo-city').textContent='Tilbake til min by';$('save-label').textContent='Testby – ikke lagret'}
  clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));rebuild();showStats();$('menu').hidden=true;status(originalCity?'Testby med 200 boliger. Prøv fly og bil.':'Tilbake i din egen by.');
@@ -215,11 +218,74 @@ function lockBench(lock){
 function stopBench(message){activeBench=null;lockBench(false);status(message)}
 $('bench-cancel').onclick=()=>stopBench('Test avbrutt.');
 $('start-bench').onclick=()=>{
+ if(localCity)return;
  if(!originalCity){save();originalCity=city}
  city=makeDemoCity();rebuild();showStats();clearPending();selected=null;aim.set(-900,1,0);setMode('build');setMode('plane');aircraft.started=6;
  vehicleCamera=0;orbit=0;$('demo-city').textContent='Tilbake til min by';$('save-label').textContent='Testby – ikke lagret';$('menu').hidden=true;$('export-bench').hidden=true;benchReport=null;
  const t=performance.now();last=t;frameWindowReset();activeBench={start:t,frames:[],maxCalls:0,maxTriangles:0,quality,scales:new Set()};lockBench(true);updateSwitches();status('Varmer opp i 5 sekunder …');
 };
+// Shared mode is enabled only by an explicitly configured build. Never read an API URL
+// from a query string or local storage; player credentials must not be sent to arbitrary hosts.
+function updateSharedUI(message){
+ if(!shared)return;
+ const online=!!shared.token&&!!shared.snapshot, joined=!!localCity;
+ $('shared-state').textContent=message||(joined?(online?'Tilkoblet fellesbyen':'Frakoblet – logg inn på nytt'):'Spill på flere enheter');
+ $('shared-login').hidden=online;$('shared-leave').hidden=!joined;$('shared-leave').disabled=sharedBusy;
+ $('shared-retry').hidden=!shared.pending;$('shared-retry').disabled=sharedBusy;
+ $('shared-members').hidden=!online;
+ for(const el of $('shared-login').elements)el.disabled=sharedBusy;
+ for(const id of ['demo-city','start-bench','clear-city','export-city','import-city'])$(id).disabled=joined||sharedBusy;
+ const me=shared.snapshot?.members.find(m=>m.id===shared.playerId);
+ if(me){
+  $('shared-role').textContent=me.role==='mayor'?'Du er ordfører':'Du er bybygger';
+  $('shared-wallet').textContent='Dine penger: '+fmt(me.wallet)+' kr';
+  const players=$('shared-player-list'),recipient=$('shared-recipient'),old=recipient.value;players.replaceChildren();recipient.replaceChildren();
+  for(const [i,m] of shared.snapshot.members.entries()){
+   const name=typeof m.nickname==='string'?m.nickname:'Spiller '+(i+1),li=document.createElement('li');li.textContent=name+(m.id===me.id?' (deg)':'')+(m.role==='mayor'?' · Ordfører':'');players.append(li);
+   if(m.id!==me.id){const option=document.createElement('option');option.value=m.id;option.textContent=name;recipient.append(option)}
+  }
+  if([...recipient.options].some(o=>o.value===old))recipient.value=old;
+  $('shared-pay').hidden=me.role!=='mayor'||!recipient.options.length;
+  for(const el of $('shared-pay').elements)el.disabled=sharedBusy||!!shared.pending;
+ }
+ if(joined)$('save-label').textContent=online?'Fellesby · serverlagring':'Fellesby · frakoblet';
+ if(localCity&&pending)$('confirm').disabled=!!checkPlacement(city,pending)||!online||sharedBusy||!!shared.pending;
+}
+function applySharedSnapshot(snapshot){
+ const first=!localCity;if(first){save();localCity=city;setMode('build');clearPending()}
+ const changed=first||JSON.stringify(city.objects)!==JSON.stringify(snapshot.city.objects);
+ city=snapshot.city;
+ if(changed)rebuild();showStats();updateSharedUI();
+}
+async function sharedCommand(type,fields){
+ if(!localCity||!shared?.token||sharedBusy||shared.pending){status('Vent på tilkobling eller prøv forrige handling igjen i Innstillinger.');return}
+ sharedBusy=true;updateSharedUI('Sender handling …');
+ try{await shared.command(type,fields);clearPending();sound.ping();status(type==='build'?'Bygget!':type==='demolish'?'Revet.':'Lønn sendt.');updateSharedUI('Lagret i fellesbyen.')}
+ catch(e){status(shared.pending?'Handlingen kan ha kommet frem. Prøv samme handling igjen i Innstillinger.':sharedError(e));updateSharedUI(shared.pending?'Kontroller handlingen med Prøv igjen.':sharedError(e))}
+ finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}
+}
+function initShared(){
+ const base=import.meta.env.VITE_LUDD_API_BASE;if(!base)return;
+ try{shared=new SharedCityClient(base,{validate:validSharedSnapshot,onSnapshot:applySharedSnapshot,onState:s=>{if(s==='offline'&&localCity)updateSharedUI('Frakoblet – logg inn på nytt.')}})}catch{return}
+ $('shared-panel').hidden=false;
+ $('shared-login').onsubmit=async e=>{
+  e.preventDefault();if(sharedBusy)return;if(originalCity||activeBench){updateSharedUI('Gå tilbake til din lokale by først.');return;}
+  sharedBusy=true;const code=$('shared-code').value;$('shared-code').value='';updateSharedUI('Logger inn …');
+  try{await shared.login($('shared-city-id').value.trim(),$('shared-nick').value.trim(),code);setMode('build');clearPending();$('menu').hidden=true;status('Velkommen til fellesbyen!');updateSharedUI('Tilkoblet fellesbyen.')}
+  catch(e){updateSharedUI(sharedError(e))}
+  finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}
+ };
+ $('shared-pay').onsubmit=e=>{e.preventDefault();void sharedCommand('pay',{memberId:$('shared-recipient').value,amount:Number($('shared-amount').value)})};
+ $('shared-retry').onclick=async()=>{if(sharedBusy||!shared.pending)return;sharedBusy=true;updateSharedUI('Kontrollerer handling …');
+  try{await shared.retry();clearPending();updateSharedUI('Handlingen er lagret.');status('Handlingen er lagret.')}catch(e){updateSharedUI(sharedError(e))}
+  finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}};
+ $('shared-leave').onclick=()=>{if(sharedBusy||!localCity)return;if(shared.pending&&!confirm('En handling kan fortsatt bli lagret på serveren. Gå tilbake til lokal by?'))return;
+  void shared.signOut();setMode('build');city=localCity;localCity=null;clearPending();rebuild();showStats();save();updateSharedUI();status('Tilbake i din lokale by.')};
+ setInterval(async()=>{if(document.hidden||!localCity||!shared.token||sharedBusy||shared.pending||sharedPolling)return;
+  sharedPolling=true;try{await shared.refresh();updateSharedUI()}catch(e){if(localCity)updateSharedUI(sharedError(e))}
+  finally{sharedPolling=false}},6000);
+ updateSharedUI();
+}
 function frameWindowReset(){frames=[];statsAt=adjustAt=performance.now();accum=0}
 function finishBench(){
  const b=activeBench,summary=summarize(b.frames);if(!summary){stopBench('Ingen gyldige bilder målt. Prøv igjen.');return}
@@ -233,9 +299,9 @@ let last=performance.now(),statsAt=last,adjustAt=last,saveAt=last,frames=[],accu
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&activeBench)stopBench('Test avbrutt: siden gikk i bakgrunnen.');last=performance.now();accum=0;clearKeys();if(document.hidden){save();sound.update(0,false)}});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;if(activeBench)stopBench('Test avbrutt: grafikken stoppet.');save();status('Grafikken stoppet. Last siden på nytt.')});
 if(!storageOK)$('save-label').textContent='Lagring utilgjengelig';
-rebuild();showStats();view();
+rebuild();showStats();view();initShared();
 function frame(now){requestAnimationFrame(frame);const raw=now-last;last=now;if(document.hidden||contextLost)return;
- if(raw>0)frames.push(raw);if(activeBench){const t=(now-activeBench.start)/1000-5;const pose=benchmarkPose(t);Object.assign(aircraft,pose,{y:90+55*Math.sin(t*Math.PI/30),started:6});accum=0}else if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
+ if(raw>0)frames.push(raw);if(activeBench){const t=(now-activeBench.start)/1000-5;const pose=benchmarkPose(t);Object.assign(aircraft,pose,{y:90+55*Math.sin(t*Math.PI/30),started:6});accum=0}else if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(!localCity&&tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
  view();for(const batch of buildGroup.children)if(batch.userData.detail)batch.visible=camera.position.y<160&&batch.boundingSphere.center.distanceTo(camera.position)<380+batch.boundingSphere.radius;updateWeather(Math.min(raw/1000,.1));renderer.render(scene,camera);
  if(activeBench){const b=activeBench,elapsed=(now-b.start)/1000;
   if(elapsed>=5){const interval=Math.min(now,b.start+65000)-Math.max(now-raw,b.start+5000);if(interval>0)b.frames.push(interval);b.maxCalls=Math.max(b.maxCalls,renderer.info.render.calls);b.maxTriangles=Math.max(b.maxTriangles,renderer.info.render.triangles);b.scales.add(scale);const sec=Math.min(60,Math.floor(elapsed-5));if(sec!==b.lastSec){b.lastSec=sec;status('Måler testbyen · '+sec+'/60 sek.')}if(elapsed>=65)finishBench()}

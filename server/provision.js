@@ -14,7 +14,7 @@ export async function provisionHousehold(pool,nicknames){
  const id=randomUUID(),players=[];
  for(const nickname of normalized){const code=generateCode();players.push({id:randomUUID(),nickname,code,hash:await hashCode(code)})}
  let state=newSharedCity(players[0].id);for(const p of players.slice(1))state=admitMember(state,p.id).state;
- state.admissionsOpen=false;
+ state.admissionsOpen=false;for(const member of state.members)member.nickname=players.find(p=>p.id===member.id).nickname;
  const client=await pool.connect();
  try{
   await client.query('BEGIN');

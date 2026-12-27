@@ -42,3 +42,15 @@ For iPad: åpne innstillinger → Mål 60 sek i testbyen. Ikke bytt app eller
 skjermretning. Etter fullført måling: Innstillinger → Last ned måling. Dette
 er separat fra den opprinnelige flytesten. Tilbake til min by gjenoppretter
 den lokale byen; testbyen lagres aldri.
+
+## 0.3.2 – configured shared-city UI (not enabled on Pages)
+A dedicated development build can set `VITE_LUDD_API_BASE` to a verified
+HTTPS endpoint, e.g. `https://example.invalid/api` (placeholder only).
+Never put database credentials, login pepper, real city IDs or session tokens
+in VITE variables. The default Pages workflow leaves the API base unset.
+Players receive the city locator, nickname and code privately. In Settings,
+Felles by provides sign-in, a role label, member list, salary controls for the
+mayor, safe retry of uncertain commands, and return to the local city.
+A shared snapshot is never persisted over the local city. Server balance and
+command receipts are authoritative, shared income is not yet scheduled,
+and poll-based snapshots do not provide live player motion.

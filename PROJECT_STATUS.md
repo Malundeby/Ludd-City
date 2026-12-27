@@ -90,3 +90,16 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Next steps: physical iPad benchmark (main city), separate hosted test API,
   private test account approval, client integration, authenticated presence
   transport, four-device network test. No physical/device gate certified yet.
+
+## 0.3.2 – configured shared-city UI
+- Shared mode enabled only for a build with an explicit verified API base.
+  Default production Pages remains local; no actual API is hosted or linked.
+- Login form, shared snapshot, separate in-memory local backup, authoritative
+  build/demolish and mayor salary controls, retry of uncertain request IDs,
+  six-second revision polling, local return and server session revocation.
+  Local file transfer, reset, demo and benchmark disabled while shared.
+- New unit tests for endpoint restrictions, snapshots, ownership, duplicate
+  commands and logout. Configured browser smoke uses fully synthetic HTTP
+  responses; a live Neon/Vercel browser integration remains a separate gate.
+- Shared income and movement presence are not implemented yet. No new Neon
+  writes or test accounts in the approved branch.
