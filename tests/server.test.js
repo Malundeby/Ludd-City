@@ -55,3 +55,18 @@ test('operator provisioning limits membership, hashes codes, locks admissions',a
  const state=JSON.parse(cityRow.params[2]);assert.equal(state.members.length,2);assert.equal(state.admissionsOpen,false);
  for(const p of result.players){const row=query.find(x=>x.sql.startsWith('INSERT INTO ludd_city.player')&&x.params[0]===p.id);assert.notEqual(row.params[3],p.code);assert.ok(await verifyCode(p.code,row.params[3]))}
 });
+
+import {advanceActiveClock} from '../server/commands.js';
+test('authoritative clock counts active time once, no offline windfall or duplicate day',()=>{
+ let s=newSharedCity('mayor');const income=25000;
+ const beat=now=>{const r=advanceActiveClock(s,now);assert.ok(r.ok);s=r.state;return r.changed};
+ assert.equal(beat(1000),true);assert.equal(s.city.elapsed,0);
+ assert.equal(beat(2000),false);assert.equal(beat(7000),true);assert.equal(s.city.elapsed,6);
+ // Several players at essentially the same time must not multiply time.
+ assert.equal(beat(7001),false);assert.equal(beat(7002),false);
+ for(let t=13000;t<=91000;t+=6000)beat(t);
+ assert.equal(s.city.day,2);assert.equal(s.city.balance,1000000+income);assert.equal(s.revision,1);assert.equal(s.city.elapsed,0);
+ assert.equal(beat(91001),false);assert.equal(beat(200000),true);
+ assert.equal(s.city.day,2);assert.equal(s.city.elapsed,0);assert.equal(beat(206000),true);assert.equal(s.city.elapsed,6);
+ assert.equal(advanceActiveClock(s,NaN).ok,false);
+});

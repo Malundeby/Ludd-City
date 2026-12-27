@@ -1,5 +1,5 @@
 // Server-only authoritative operations. Never trust balance, ownership or role from a browser.
-import {newCity,place,bulldoze,cityStats} from '../src/city-state.js';
+import {newCity,place,bulldoze,cityStats,DAY_SECONDS} from '../src/city-state.js';
 const fail=(code)=>({ok:false,code});
 export function newSharedCity(mayorId){
  return {revision:0,city:newCity(),members:[{id:mayorId,role:'mayor',wallet:0}],admissionsOpen:true};
@@ -39,4 +39,24 @@ export function advanceSharedDay(shared){
  const next=structuredClone(shared),income=cityStats(next.city).income;
  if(!Number.isSafeInteger(next.city.balance+income))return fail('BALANCE_LIMIT');
  next.city.day++;next.city.balance+=income;next.revision++;return {ok:true,state:next};
+}
+
+// Server clock, not client time. Multiple players share one cadence.
+// Only short intervals between authenticated foreground heartbeats count.
+// Provisional economy: no earnings while everybody is away.
+export const CLOCK_MIN_MS=4000,CLOCK_MAX_MS=15000;
+export function advanceActiveClock(shared,now){
+ if(!Number.isSafeInteger(now)||now<0)return fail('INVALID_CLOCK');
+ const last=shared.clock?.lastActiveAt;
+ const start=()=>({ok:true,state:{...shared,clock:{lastActiveAt:now}},changed:true});
+ if(!Number.isSafeInteger(last)||now-last>CLOCK_MAX_MS)return start();
+ const delta=now-last;
+ if(delta<CLOCK_MIN_MS)return {ok:true,state:shared,changed:false};
+ let next=structuredClone(shared);next.clock={lastActiveAt:now};
+ next.city.elapsed+=delta/1000;
+ if(next.city.elapsed>=DAY_SECONDS){
+  next.city.elapsed-=DAY_SECONDS;
+  const result=advanceSharedDay(next);if(!result.ok)return result;next=result.state;
+ }
+ return {ok:true,state:next,changed:true};
 }

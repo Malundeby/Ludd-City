@@ -16,8 +16,7 @@ Deployment checklist (some items implemented locally):
 - Create restricted invitation flow and admin-only admission operations. No anonymous signup.
 - Integrate the browser with read snapshot, command and revision-stream interfaces.
   Keep local mode clearly separate. Never send a full editable city or client balance
-  to the server as an authoritative update. Add authoritative day scheduler tied
-  to actual verified active sessions, do not award inactivity income.
+  to the server as an authoritative update. The provisional heartbeat now advances the authoritative shared day from DB time; verify active-session behavior in a real browser/network.
 - Evaluate realtime transport after checking the existing racing approach. Movement
   snapshots should be separately rate-limited and use interpolation; own vehicle physics
   must be local. Billing, auth and building commands are transactional and not dependent

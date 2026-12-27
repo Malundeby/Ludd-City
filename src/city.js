@@ -282,7 +282,7 @@ function initShared(){
  $('shared-leave').onclick=()=>{if(sharedBusy||!localCity)return;if(shared.pending&&!confirm('En handling kan fortsatt bli lagret på serveren. Gå tilbake til lokal by?'))return;
   void shared.signOut();setMode('build');city=localCity;localCity=null;clearPending();rebuild();showStats();save();updateSharedUI();status('Tilbake i din lokale by.')};
  setInterval(async()=>{if(document.hidden||!localCity||!shared.token||sharedBusy||shared.pending||sharedPolling)return;
-  sharedPolling=true;try{await shared.refresh();updateSharedUI()}catch(e){if(localCity)updateSharedUI(sharedError(e))}
+  sharedPolling=true;try{await shared.heartbeat();updateSharedUI()}catch(e){if(localCity)updateSharedUI(sharedError(e))}
   finally{sharedPolling=false}},6000);
  updateSharedUI();
 }

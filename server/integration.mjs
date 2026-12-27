@@ -46,6 +46,18 @@ try{
  assert.equal((await call('logout',{},memberToken)).status,200);
  assert.equal((await call('snapshot',undefined,memberToken)).status,401);
  assert.equal((await call('snapshot',undefined,mayorToken)).status,200);
+ // Server clock: force a synthetic 6 second active gap near midnight in the
+ // disposable fixture. Two concurrent heartbeats must award only one day.
+ const beforeClock=await call('snapshot',undefined,mayorToken);
+ const clockState=beforeClock.data.state;clockState.city.elapsed=89;
+ clockState.clock={lastActiveAt:Date.now()-6000};
+ await pool.query('UPDATE ludd_city.city SET snapshot=$2 WHERE id=$1',[family.cityId,JSON.stringify(clockState)]);
+ const beats=await Promise.all([call('heartbeat',{},mayorToken),call('heartbeat',{},mayorToken)]);
+ assert.ok(beats.every(r=>r.status===200));const finalClock=await call('snapshot',undefined,mayorToken);
+ assert.equal(finalClock.data.state.city.day,clockState.city.day+1);
+ assert.equal(finalClock.data.state.revision,clockState.revision+1);
+ assert.equal(finalClock.data.state.city.balance,clockState.city.balance+25000);
+ assert.equal((await call('heartbeat',{},memberToken)).status,401);
  // Account lock after five invalid attempts. No credentials logged.
  const wrong=guest.code==='0000000000'?'1111111111':'0000000000';
  for(let i=0;i<5;i++)assert.equal((await call('login',{cityId:family.cityId,nickname:guest.nickname,code:wrong})).status,401);

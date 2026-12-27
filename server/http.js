@@ -1,7 +1,7 @@
 // Framework-neutral Request/Response handler. Put behind a trusted hosting proxy.
 // No unauthenticated database reads or client-supplied role/balance.
 import {login,getSnapshot,revokeSession} from './login.js';
-import {runCommand} from './service.js';
+import {runCommand,heartbeat} from './service.js';
 const MAX_BODY=16384;
 function reply(body,status,origin){return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':origin,'vary':'Origin','x-content-type-options':'nosniff'}})}
 async function jsonLimited(r){
@@ -20,6 +20,7 @@ export function createHandler({pool,origin,pepper,networkFromRequest}){
    let result;
    if(path.endsWith('/login')&&r.method==='POST')result=await login(pool,await jsonLimited(r),{networkKey:networkFromRequest(r),pepper});
    else if(path.endsWith('/logout')&&r.method==='POST')result=await revokeSession(pool,token);
+   else if(path.endsWith('/heartbeat')&&r.method==='POST')result=await heartbeat(pool,token);
    else if(path.endsWith('/snapshot')&&r.method==='GET')result=await getSnapshot(pool,token);
    else if(path.endsWith('/command')&&r.method==='POST'){if(!token)return reply({ok:false,code:'UNAUTHENTICATED'},401,origin);const body=await jsonLimited(r);result=await runCommand(pool,token,body.requestId,body.command)}
    else return reply({ok:false,code:'NOT_FOUND'},404,origin);

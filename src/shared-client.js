@@ -12,6 +12,7 @@ export class SharedCityClient {
  accept(state){if(!state||!Number.isSafeInteger(state.revision)||!state.city||!Array.isArray(state.members)||!this.validate(state,this.playerId))throw Error('INVALID_SNAPSHOT');if(this.snapshot&&state.revision<=this.snapshot.revision)return false;this.snapshot=state;this.onSnapshot(state);return true}
  async login(cityId,nickname,code){this.logout();const data=await this.request('login',{cityId,nickname,code});if(typeof data.token!=='string'||!data.token||typeof data.playerId!=='string'||!data.playerId)throw Error('INVALID_LOGIN_RESPONSE');this.token=data.token;this.playerId=data.playerId;try{await this.refresh();this.onState('connected')}catch(e){this.logout();throw e}}
  async refresh(){if(!this.token)return false;const data=await this.request('snapshot',undefined,'GET');return this.accept(data.state)}
+ async heartbeat(){if(!this.token)return false;const data=await this.request('heartbeat',{});return this.accept(data.state)}
  async command(type,fields={}){
   if(!this.token||!this.snapshot)throw Error('NOT_CONNECTED');if(this.pending||this.sending)throw Error('COMMAND_PENDING');
   this.pending={requestId:this.id(),command:{...fields,type,revision:this.snapshot.revision}};

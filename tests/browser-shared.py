@@ -25,7 +25,7 @@ def handler(route):
         assert req.post_data_json['code']=='1234567890'
         done({'ok':True,'token':'synthetic-session','playerId':'mayor'});return
     assert req.all_headers().get('authorization')=='Bearer synthetic-session'
-    if path=='snapshot':
+    if path in ('snapshot','heartbeat'):
         done({'ok':True,'state':state});return
     if path=='logout':
         logout.append(True);done({'ok':True});return

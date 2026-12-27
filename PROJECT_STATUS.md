@@ -103,3 +103,14 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   responses; a live Neon/Vercel browser integration remains a separate gate.
 - Shared income and movement presence are not implemented yet. No new Neon
   writes or test accounts in the approved branch.
+
+## Shared server clock checkpoint
+- Authenticated heartbeat uses database time after acquiring the city row lock.
+  A shared clock is maintained inside the existing JSON snapshot, with a
+  minimum 4 s cadence; simultaneous players advance the same clock only once.
+  Intervals over 15 s are not credited; browser pauses heartbeat when hidden.
+  This is an active-session heuristic, not proof of human interaction.
+- Client cannot submit time or income. A completed day uses authoritative city
+  stats and increments revision once. No new Neon tables or migration needed.
+- Unit test for midnight, concurrent cadence and offline gap; PostgreSQL
+  integration fixture checks simultaneous midnight requests on disposable CI.

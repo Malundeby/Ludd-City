@@ -52,5 +52,6 @@ Players receive the city locator, nickname and code privately. In Settings,
 Felles by provides sign-in, a role label, member list, salary controls for the
 mayor, safe retry of uncertain commands, and return to the local city.
 A shared snapshot is never persisted over the local city. Server balance and
-command receipts are authoritative, shared income is not yet scheduled,
-and poll-based snapshots do not provide live player motion.
+command receipts are authoritative. Authenticated foreground heartbeats advance
+one shared server clock; polling does not provide live player motion. No income
+is awarded for intervals longer than 15 s (provisional economy).
