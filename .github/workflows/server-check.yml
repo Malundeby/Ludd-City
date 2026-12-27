@@ -1,7 +1,7 @@
 name: Server package check
 on:
   push:
-    branches: [main]
+    branches: [main, 'work/peer-signaling']
   workflow_dispatch:
 permissions:
   contents: read
