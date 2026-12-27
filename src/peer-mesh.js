@@ -7,7 +7,7 @@ const validPeer=p=>p&&validId(p.id)&&validId(p.epoch);
 const LABEL='ludd-pose-v1',MAX_BUFFER=16384,MAX_CANDIDATES=48;
 const MAX_SDP=12000,MAX_ICE=1500;
 export function validSignal(s){
- if(!s||!validId(s.from)||!validId(s.fromEpoch)||!validId(s.toEpoch)||!s.payload)return false;
+ if(!s||!validId(s.from)||!validId(s.fromEpoch)||!validId(s.to)||!validId(s.toEpoch)||!s.payload)return false;
  const p=s.payload;
  if(s.type==='offer'||s.type==='answer')return p.type===s.type&&typeof p.sdp==='string'&&p.sdp.length>0&&p.sdp.length<=MAX_SDP;
  if(s.type==='ice')return typeof p.candidate==='string'&&p.candidate.length<=MAX_ICE&&
@@ -80,7 +80,7 @@ export class PeerMesh {
   };
  }
  handleSignal(s){
-  if(this.closed||!validSignal(s)||s.toEpoch!==this.self.epoch||s.from===this.self.id||this.allowed.get(s.from)!==s.fromEpoch)return Promise.resolve(false);
+  if(this.closed||!validSignal(s)||s.to!==this.self.id||s.toEpoch!==this.self.epoch||s.from===this.self.id||this.allowed.get(s.from)!==s.fromEpoch)return Promise.resolve(false);
   const p=this.peers.get(s.from);if(!p||p.epoch!==s.fromEpoch)return Promise.resolve(false);
   if((s.type==='offer'&&p.initiator)||(s.type==='answer'&&!p.initiator))return Promise.resolve(false);
   // Do not await the sending peer here, otherwise two signal adapters can
