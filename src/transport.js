@@ -1,3 +1,4 @@
+import {CATALOG,LAND} from './city-state.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(v,to,k,dt)=>v+(to-v)*(1-Math.exp(-k*dt));
 const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -60,12 +61,64 @@ export function stepRescueFlight(s,dt=1/60){
  s.y=125-78*t+16*Math.sin(Math.PI*t);s.done=t>=1;if(s.done){s.x=s.toX;s.z=s.toZ;s.y=47}return s;
 }
 export function makeBoat(z=0){return {x:920,z:clamp(z,-1850,1850),yaw:0,speed:0}}
-export function stepBoat(s,keys,power,dt=1/60){
+export function stepBoat(s,keys,power,dt=1/60,navigable=null){
  s.speed=lerp(s.speed,clamp(power,0,100)*.20,1.7,dt);
  s.yaw+=((+keys.left)-(+keys.right))*dt*1.15;
  const x=s.x-Math.sin(s.yaw)*s.speed*dt,z=s.z-Math.cos(s.yaw)*s.speed*dt;
- if(x<690||x>1920||z< -1920||z>1920){s.speed=0;return s}
+ if(navigable?(!navigable(s.x,s.z)||!navigable(x,z)):(x<690||x>1920||z< -1920||z>1920)){s.speed=0;return s}
  s.x=x;s.z=z;return s;
+}
+// The lake surface follows the exact rotated building footprint. A hull
+// margin keeps boats clear of the visible shoreline, and pier rectangles
+// are solid obstacles. Lakes remain lightweight surface geometry.
+function localWaterPoint(o,x,z){
+ const dx=x-o.x,dz=z-o.z,c=Math.cos(o.angle||0),sn=Math.sin(o.angle||0);
+ return {x:dx*c-dz*sn,z:dx*sn+dz*c};
+}
+export function canNavigateWater(s,x,z,lakes=[],harbors=[]){
+ if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+ const radius=s.ferry?16:8;
+ if(s.waterId!==null&&s.waterId!==undefined){
+  const lake=lakes.find(o=>o.id===s.waterId);if(!lake||s.ferry)return false;
+  const local=localWaterPoint(lake,x,z);
+  return Math.abs(local.x)<=CATALOG.lake.width/2-radius-2&&Math.abs(local.z)<=CATALOG.lake.depth/2-radius-2;
+ }
+ if(x<LAND.maxX+radius+8||x>1920-radius||Math.abs(z)>1920-radius)return false;
+ for(const port of harbors){
+  const local=localWaterPoint(port,x,z);
+  if(Math.abs(local.x)<CATALOG.harbor.width/2+radius&&Math.abs(local.z)<CATALOG.harbor.depth/2+radius)return false;
+ }
+ return true;
+}
+export function makeWatercraft(aim,lakes=[],harbors=[],ferry=false){
+ const radius=ferry?16:8,seaX=Math.max(730,Math.min(1800,aim.x+160));
+ const sea={x:seaX,z:clamp(aim.z,-1830,1830),y:-.6,yaw:-Math.PI/2,speed:0,ferry,waterId:null,waterKind:'sea'};
+ // Prefer the closest port when one is in the vicinity of the current map
+ // view. Ferries prefer a port over the open sea irrespective of view.
+ let port=null,portDistance=Infinity;
+ for(const o of harbors){const d=Math.hypot(o.x-aim.x,o.z-aim.z);if(d<portDistance){port=o;portDistance=d}}
+ let best=sea;
+ if(port&&(ferry||portDistance<360)){
+  const halfX=Math.abs(Math.cos(port.angle||0))*CATALOG.harbor.width/2+Math.abs(Math.sin(port.angle||0))*CATALOG.harbor.depth/2;
+  const fromX=Math.max(LAND.maxX+radius+12,port.x+halfX+radius+12);
+  for(const offset of [0,55,-55,110,-110]){
+   const candidate={...sea,x:fromX,z:clamp(port.z+offset,-1830,1830),waterKind:'harbor'};
+   if(canNavigateWater(candidate,candidate.x,candidate.z,lakes,harbors)){best=candidate;break}
+  }
+ }
+ if(!ferry){
+  let nearest=Math.hypot(best.x-aim.x,best.z-aim.z);
+  for(const o of lakes){
+   const local=localWaterPoint(o,aim.x,aim.z);
+   const d=Math.hypot(Math.max(0,Math.abs(local.x)-CATALOG.lake.width/2),Math.max(0,Math.abs(local.z)-CATALOG.lake.depth/2));
+   if(d<nearest){nearest=d;best={x:o.x,z:o.z,y:1.55,yaw:o.angle||0,speed:0,ferry:false,waterId:o.id,waterKind:'lake'}}
+  }
+ }
+ // If a port is directly under the default spawn, move farther offshore.
+ if(!canNavigateWater(best,best.x,best.z,lakes,harbors)){
+  for(const x of [920,1100,1450,1800]){const candidate={...sea,x};if(canNavigateWater(candidate,candidate.x,candidate.z,lakes,harbors)){best=candidate;break}}
+ }
+ return best;
 }
 export const trackLength=t=>Math.hypot(t.x2-t.x,t.z2-t.z);
 export function makeTrain(track){return {trackId:track.id,distance:0,speed:0,x:track.x,z:track.z,yaw:Math.atan2(track.x-track.x2,track.z-track.z2)}}
