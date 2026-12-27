@@ -1,7 +1,7 @@
 {
   "framework": null,
   "buildCommand": null,
-  "installCommand": "npm install --omit=dev --ignore-scripts",
+  "installCommand": "npm ci --omit=dev --ignore-scripts",
   "functions": {
     "api/*.js": {"maxDuration": 10}
   }

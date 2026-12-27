@@ -3,7 +3,7 @@
 Nettleserbasert, originalt 3D-bybyggerspill. Hovedsiden er en lokal byprototype. Den separate flytesten er beholdt; ingen av delene er et ferdig flerspillerspill.
 
 ## Utvikling
-Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build` og kjør `npm run preview`. Three.js r160 og Vite 5 er fastlåst. Bygget sikter mot Safari 15 og krever WebGL 2. Ingen backend, innlogging eller hemmeligheter i denne prototypen.
+Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build` og kjør `npm run preview`. Three.js r160 og Vite 8.4.6 er fastlåst. Bygget sikter mot Safari 15 og krever WebGL 2. Ingen backend, innlogging eller hemmeligheter i denne prototypen.
 
 ## Test på iPad Air 2
 1. Åpne https://malundeby.github.io/Ludd-City/flytest.html i Safari med iPadOS 15.8.8. Hold enheten i landskap og lukk tunge faner.

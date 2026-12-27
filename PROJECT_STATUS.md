@@ -73,3 +73,8 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 ## Backend hosting candidate
 - Vercel API adapter and isolated operator provisioning functions are prepared in server/. The adapter fails closed without server-only environment values; no existing Vercel project or homepage changed. The database remains unconnected to the browser. Dedicated server-package check verifies dependency installation/import without real credentials. Public deployment needs Vercel access, tested lockfile, hosting limits/rate limiting, test account approval and dev integration tests.
 - 29 local tests and production build pass. No owner credentials, session strings, real family identifiers or project ID in repo.
+
+## Verified browser and tooling checkpoint
+- GitHub Actions full v0.3.1 city benchmark completed in Chromium/SwiftShader: 44 FPS, p95 33.4 ms, p99 83.3 ms, 66/2640 frames >50 ms, max 23 draw calls/11 045 triangles. Auto scale 0.42–0.66, final 430×295. Meets provisional software-test criteria; NOT an iPad pass. Original city preserved and report downloaded. Evidence: benchmarks/2026-12-27-ci-city-v0.3.1.json.
+- Audit showed development-tool Vite/esbuild advisories, no runtime dependency advisories. Upgraded to Vite 8.4.6, explicit safari15/ios15 target. npm audit reports zero known advisories after update, 29 unit tests/build pass. New Chromium verification and real iPad check still required.
+- Server package check passed on GitHub; lockfile captured. No live hosting, DB account rows or browser API credentials configured.

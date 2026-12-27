@@ -15,4 +15,4 @@ https://vercel.com/docs/functions/functions-api-reference
 https://vercel.com/docs/functions/runtimes/node-js
 
 The package install is a separate step; it is deliberately not a dependency of
-the static Pages build. Do not deploy until pinning and validating its lockfile.
+the static Pages build. The lockfile is committed; validate the server-package check and actual dev API integration before deploying to production.

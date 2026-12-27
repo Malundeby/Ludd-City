@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm --prefix server/vercel install --omit=dev --ignore-scripts --no-audit
+      - run: npm --prefix server/vercel ci --omit=dev --ignore-scripts --no-audit
       - run: |
           node --input-type=module -e 'import handler from "./server/vercel/entry.js"; const response = await handler.fetch(new Request("https://example.test/api/snapshot")); if(response.status!==503) throw Error("Unconfigured API must fail closed"); console.log("Vercel adapter imports and fails closed without secrets.")'
       - run: npm --prefix server/vercel audit --omit=dev
