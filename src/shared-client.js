@@ -1,3 +1,4 @@
+import {validPoseLook} from './appearance.js';
 // Deployment-independent shared-city client. All authoritative operations use HTTPS.
 // The game only activates this when an API base is explicitly configured at build time.
 export function endpoint(base,path){const u=new URL(base);if((u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))||u.username||u.password||u.search||u.hash)throw Error('INSECURE_API');return u.href.replace(/\/$/,'')+'/'+path}
@@ -29,7 +30,7 @@ export class SharedCityClient {
 export const POSE_HZ=5,POSE_STALE_MS=3000;
 const finite=Number.isFinite,angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export function validPose(p){
- return p&&Number.isSafeInteger(p.seq)&&p.seq>=0&&['walk','drive','boat','ferry','train','plane','jet'].includes(p.mode)&&[p.x,p.y,p.z,p.yaw].every(finite)&&Math.abs(p.x)<=2000&&Math.abs(p.z)<=2000&&p.y>=-3&&p.y<=700;
+ return p&&Number.isSafeInteger(p.seq)&&p.seq>=0&&['walk','drive','boat','ferry','train','plane','jet'].includes(p.mode)&&[p.x,p.y,p.z,p.yaw].every(finite)&&Math.abs(p.x)<=2000&&Math.abs(p.z)<=2000&&p.y>=-3&&p.y<=700&&validPoseLook(p.mode,p.look);
 }
 // Only remote visuals use network interpolation. Never feed network frames into own physics.
 export class RemotePoses {
