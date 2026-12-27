@@ -29,6 +29,59 @@ export function aircraftModel(jet=false,variant='normal'){
  if(!jet)for(const x of [-2.17,2.17])for(let i=0;i<8;i++)mesh(g,box,'#446f85',x,.4,-7+i*1.9,.07,.55,.8);
  return compact(g);
 }
+// Generic original vehicles, with simple lofted silhouettes instead of
+// brand-specific geometry. The rings create a rounded eight-sided body.
+function carLoft(rings){
+ const positions=[],indices=[];
+ for(const [z,w,b,t] of rings){
+  const bevel=Math.min(.13,(t-b)*.24);
+  for(const [x,y] of [[-w,b+bevel],[-w*.82,b],[w*.82,b],[w,b+bevel],[w,t-bevel],[w*.75,t],[-w*.75,t],[-w,t-bevel]])positions.push(x,y,z);
+ }
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<8;j++){
+  const a=i*8+j,b=i*8+(j+1)%8,c=(i+1)*8+(j+1)%8,d=(i+1)*8+j;
+  indices.push(a,b,c,a,c,d);
+ }
+ for(let j=1;j<7;j++){indices.push(0,j+1,j);const a=(rings.length-1)*8;indices.push(a,a+j,a+j+1)}
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
+}
+export const CAR_TYPES=Object.freeze(['city','suv','van']);
+export function carModel(kind='city'){
+ const spec={
+  city:{length:4.4,width:.92,base:.84,roof:1.48,front:-.85,rear:1.35,wheel:.4,color:'#bd5044'},
+  suv:{length:4.65,width:1.01,base:1.02,roof:1.78,front:-1.03,rear:1.92,wheel:.47,color:'#54807d'},
+  van:{length:4.95,width:1.04,base:1.12,roof:2.18,front:-1.27,rear:2.12,wheel:.43,color:'#e2e2d3'}
+ }[kind]||{length:4.4,width:.92,base:.84,roof:1.48,front:-.85,rear:1.35,wheel:.4,color:'#bd5044'};
+ const g=new THREE.Group(),{length:l,width:w,base:b,roof:r,front:f,rear:a,wheel,color}=spec;
+ const bodyGeo=carLoft([[-l/2,w*.78,.32,b*.84],[-l*.37,w,.28,b],[-l*.13,w,.28,b+.04],[l*.24,w,.28,b+.05],[l*.42,w*.93,.32,b], [l/2,w*.78,.38,b*.88]]);
+ mesh(g,bodyGeo,color,0,0,0);
+ const glass=carLoft([[f,w*.8,b,.08+b],[f+.37,w*.79,b,r],[a-.35,w*.79,b,r],[a,w*.77,b,b+.07]]);
+ mesh(g,glass,'#385664',0,0,0);
+ mesh(g,box,color,0,r+.012,(f+a)/2,w*1.36,.11,Math.max(.3,a-f-.7));
+ for(const side of [-1,1]){
+  const pillar=mesh(g,box,color,side*w*.79,(b+r)*.5,kind==='city'?.35:.48,.075,r-b,.105);pillar.rotation.x=-.12;
+  mesh(g,box,color,side*w*.97,b+.11,f+.33,.24,.16,.32);
+  for(const z of [-l*.31,l*.31]){
+   const tire=mesh(g,cyl,'#252c30',side*w*.95,wheel,z,wheel,.30,wheel);tire.rotation.z=Math.PI/2;
+   const hub=mesh(g,cyl,'#aab3b2',side*(w+.14),wheel,z,wheel*.53,.055,wheel*.53);hub.rotation.z=Math.PI/2;
+  }
+  mesh(g,box,'#f8edc6',side*w*.49,b*.83,-l/2-.025,w*.55,.17,.055);
+  mesh(g,box,'#a83732',side*w*.54,b*.87,l/2+.025,w*.42,.20,.05);
+ }
+ mesh(g,box,'#252c30',0,.46,-l/2-.06,w*1.25,.18,.10);
+ g.userData.kind=kind;return compact(g);
+}
+export function carCabinModel(){
+ const g=new THREE.Group();
+ mesh(g,box,'#35434a',0,1.02,-.80,1.73,.32,.56);
+ mesh(g,box,'#aab7b8',0,1.20,-.86,1.55,.07,.34);
+ mesh(g,box,'#26333a',-.36,1.20,-.54,.53,.16,.16);
+ const wheel=new THREE.TorusGeometry(.205,.036,7,14);
+ const steering=mesh(g,wheel,'#28353a',-.37,1.24,-.35);steering.rotation.x=-.26;
+ mesh(g,box,'#52646b',-.37,1.24,-.35,.12,.12,.06);
+ mesh(g,box,'#4f6267',.27,1.12,-.51,.32,.14,.12);
+ mesh(g,box,'#35434a',0,.80,.18,.16,.24,.48);
+ return compact(g);
+}
 export function boatModel(){
  const g=new THREE.Group();const hull=mesh(g,sphere,'#e9e8dc',0,.1,0,2.8,1.3,7);mesh(g,box,'#286b82',0,.08,0,4.6,.7,10.6);
  mesh(g,box,'#ede3cb',0,1,1,3.8,1.5,4.2);mesh(g,box,'#365366',0,1.9,0,3.1,.65,2.5);
