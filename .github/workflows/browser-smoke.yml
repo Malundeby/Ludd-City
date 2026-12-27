@@ -44,3 +44,5 @@ jobs:
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser-shared.py
+      - name: Cross-origin browser request and preflight test
+        run: LUDD_REAL_HTTP=1 python tests/browser-shared.py
