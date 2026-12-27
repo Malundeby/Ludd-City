@@ -142,3 +142,39 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Hosting gate remains: a privately configured Vercel dev API with server-only
   secrets, exact Pages origin and an approved test household. No production
   account, new database table, or hosted API was created.
+
+## v0.3.3 – real local multiplayer transport and rendered remote players
+- Work branches tested first, then fast-forwarded main. Default Pages still
+  local; the two shared features require explicit build settings.
+- `src/peer-mesh.js`: 4-player WebRTC mesh (six direct data channels),
+  unreliable unordered pose updates capped at 5 Hz, dropped under backpressure,
+  bounded payload and signal validation, presence epoch isolation. Remote
+  interpolation is display-only, no effect on local input/physics or treasury.
+- `server/peer-schema.sql` OPTIONAL migration: two short-lived presence/signal
+  tables. **Not applied to Neon**. Authenticated same-city signaling, one epoch
+  per account, expiring lease, private recipient inbox, cursor replay, rate cap,
+  logout cascade. No per-frame DB movement writes. Expired SDP/ICE inaccessible
+  after 90s and removed on active joins/polls; configure idle purge before a
+  live deployment. SDP/ICE may contain private network addresses; never log.
+- `src/peer-session.js` ties authenticated HTTP to WebRTC. In the game, peer
+  visuals clone existing low-poly models, share geometry/materials, cull by
+  distance and disappear on departure. Remote avatars use provisional generic
+  appearance; no passenger rides, vehicle ownership or TURN fallback yet.
+- Config: server must explicitly set `LUDD_PEER_SIGNALING=1` after approved
+  migration; client must explicitly build with `VITE_LUDD_API_BASE` and
+  `VITE_LUDD_ENABLE_PEERS=1` to activate. Default no real API or peer transport
+  on Pages. No database credentials or provider key in client.
+- Verified on GitHub Actions (branch commit 72c7aa2): development unit/build
+  and real four local WebRTC peers pass; full HTTP+disposable PostgreSQL+
+  WebRTC integration with four actual authenticated browser clients, six
+  links and all peers received three poses. Real two rendered 3D browser
+  windows showed remote avatar, car, airplane and departure (workflow
+  52156263270, job 161278570009). This is local CI, NOT actual internet,
+  physical iPad, Neon or Vercel deployment. No external ICE servers configured;
+  LAN/IP-restricted or internet tests and approved STUN/TURN plan remain.
+- Next gates: owner approval of peer schema and idle-purge design, deployment
+  of separate private dev API + secure credentials/approved accounts,
+  live LAN/internet tests, physical iPad benchmark; then final aircraft,
+  water/rail mechanics and detailed models. Local executor remains offline;
+  reconcile stale checkout with remote before editing. No real Neon changes
+  made in this checkpoint.
