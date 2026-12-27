@@ -54,3 +54,26 @@ test('rescue flyover completes in fixed time and does not mutate crashed player 
   assert.ok(model.children.every(x=>x.geometry.attributes.position.count>0));
  }
 });
+
+import {makeWatercraft,canNavigateWater} from '../src/transport.js';
+test('smallboat spawns in a rotated lake, stays inside the shoreline and cannot cross land',()=>{
+ const lake={id:7,kind:'lake',x:-650,z:100,angle:Math.PI/2},lake2={id:8,kind:'lake',x:-1500,z:-500,angle:0};
+ const s=makeWatercraft({x:-651,z:101},[lake,lake2],[],false);
+ assert.equal(s.waterId,7);assert.equal(s.waterKind,'lake');assert.equal(s.y,1.55);
+ const nav=(x,z)=>canNavigateWater(s,x,z,[lake,lake2],[]);
+ assert.ok(nav(s.x,s.z));assert.equal(nav(lake.x+30,lake.z),false);assert.equal(nav(lake.x,lake.z+30),true);
+ let moved=false;for(let i=0;i<600;i++){stepBoat(s,keys,100,1/60,nav);assert.ok(nav(s.x,s.z));if(Math.abs(s.x-lake.x)>1)moved=true}
+ assert.ok(moved);assert.equal(s.speed,0);
+ assert.equal(canNavigateWater(s,s.x,s.z,[],[]),false); // demolished lake
+ const ferry=makeWatercraft({x:lake.x,z:lake.z},[lake],[],true);
+ assert.equal(ferry.waterId,null);assert.equal(ferry.waterKind,'sea');assert.ok(canNavigateWater(ferry,ferry.x,ferry.z,[lake],[]));
+});
+test('ferry spawns offshore of a rotated pier; hull cannot pass through harbor',()=>{
+ const harbor={id:9,kind:'harbor',x:650,z:0,angle:Math.PI/2};
+ const ferry=makeWatercraft({x:-650,z:0},[],[harbor],true);
+ assert.equal(ferry.waterKind,'harbor');assert.ok(ferry.x>711);assert.ok(canNavigateWater(ferry,ferry.x,ferry.z,[],[harbor]));
+ assert.equal(canNavigateWater(ferry,685,0,[],[harbor]),false);
+ assert.equal(canNavigateWater(ferry,720,0,[],[harbor]),true);
+ const small=makeWatercraft({x:640,z:10},[],[harbor],false);
+ assert.equal(small.waterKind,'harbor');assert.ok(canNavigateWater(small,small.x,small.z,[],[harbor]));
+});
