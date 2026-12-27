@@ -114,3 +114,20 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   stats and increments revision once. No new Neon tables or migration needed.
 - Unit test for midnight, concurrent cadence and offline gap; PostgreSQL
   integration fixture checks simultaneous midnight requests on disposable CI.
+
+## Verified shared UI checkpoint
+- GitHub Actions disposable Postgres integration passed after the clock change,
+  including two concurrent heartbeats at midnight and session revocation.
+- Configured loopback synthetic browser UI test passed (run 52152430707,
+  job 161266226463): sign-in, local isolation, uncertain command retry with
+  the same request ID, salary, remote revision via heartbeat, logout and reload.
+  Native browser fetch is invoked via its global receiver.
+- 34 Node tests and production build pass. Default Pages build is still local.
+  The older software-rendered benchmark was variable: mean ~44 FPS, p95 49.9 ms
+  in one run, so no claim of consistent 40 ms or iPad validation.
+- Executor disconnected after commit d356a19; subsequent commits are in GitHub.
+  Resume by reconciling local checkout with main before editing; do not overwrite
+  the newer remote tree with a stale local snapshot.
+- Next: cross-origin browser HTTP verification, then deployed development API and
+  private test accounts (owner approval needed), authenticated live movement,
+  physical iPad 60 s benchmark. No additional Neon data/schema changes made.
