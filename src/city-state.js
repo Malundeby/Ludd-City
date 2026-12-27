@@ -8,7 +8,10 @@ export const CATALOG=Object.freeze({
  road:{label:'Vei',price:500,width:10,depth:0,people:0},
  rail:{label:'Skinner',price:350,width:6,depth:0,people:0},
  airport:{label:'Flyplass',price:5000000,width:100,depth:430,people:0},
- park:{label:'Park',price:25000,width:24,depth:24,people:0}
+ park:{label:'Park',price:25000,width:24,depth:24,people:0},
+ lake:{label:'Innsjø',price:50000,width:85,depth:65,people:0},
+ beach:{label:'Strand',price:25000,width:45,depth:65,people:0},
+ harbor:{label:'Båthavn',price:250000,width:36,depth:90,people:0}
 });
 export const DAY_SECONDS=90, MAX_OBJECTS=1500;
 export function newCity(){return {schema:1,balance:1000000,day:1,elapsed:0,objects:[],nextId:1}}
@@ -25,12 +28,13 @@ function axes(s){return [[Math.cos(s.a),-Math.sin(s.a)],[Math.sin(s.a),Math.cos(
 function extent(s,axis){const [u,v]=axes(s);return Math.abs(u[0]*axis[0]+u[1]*axis[1])*s.w+Math.abs(v[0]*axis[0]+v[1]*axis[1])*s.d}
 function overlap(a,b){for(const v of [...axes(a),...axes(b)]){if(Math.abs((a.x-b.x)*v[0]+(a.z-b.z)*v[1])>=extent(a,v)+extent(b,v)-.1)return false}return true}
 function land(s){let x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x>=LAND.minX&&s.x+x<=LAND.maxX&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
+function allowedLand(o,s){if(o.kind!=='harbor')return land(s);const x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x<LAND.maxX-3&&s.x+x>LAND.maxX+35&&s.x-x>LAND.maxX-85&&s.x+x<LAND.maxX+100&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
 function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
 export function checkPlacement(city,o){
  if(!validObject(o))return 'Ugyldig plassering';
  if(city.objects.length>=MAX_OBJECTS)return 'Byen er full i denne testversjonen';
  const s=shape(o);
- if(!land(s))return 'Bygg på land';
+ if(!allowedLand(o,s))return o.kind==='harbor'?'Plasser havnen på tvers av kystlinjen.':'Bygg på land';
  if(city.objects.some(b=>!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b))))return 'Her er det allerede noe';
  if(cost(o)>city.balance)return 'Ikke nok penger';
  return '';
@@ -47,7 +51,7 @@ export function hitObject(city,x,z){
 }
 export function cityStats(city){
  const population=city.objects.reduce((n,o)=>n+CATALOG[o.kind].people,0);
- const parks=city.objects.filter(o=>o.kind==='park').length;
+ const parks=city.objects.filter(o=>['park','lake','beach','harbor'].includes(o.kind)).length;
  const airports=city.objects.filter(o=>o.kind==='airport').length;
  const happiness=Math.min(100,65+parks*5+airports*15+Math.floor(population/30));
  // Provisional gameplay tuning; no background earnings.
@@ -60,7 +64,7 @@ export function tickCity(city,seconds){
 }
 export function parseCity(raw){
  try{const c=JSON.parse(raw);if(c.schema!==1||!Number.isSafeInteger(c.balance)||c.balance<0||!Number.isSafeInteger(c.day)||c.day<1||!finite(c.elapsed)||c.elapsed<0||c.elapsed>=DAY_SECONDS||!Array.isArray(c.objects)||c.objects.length>MAX_OBJECTS||!Number.isSafeInteger(c.nextId)||c.nextId<1)return null;
- const ids=new Set();for(const o of c.objects){if(!validObject(o)||!land(shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}return c;
+ const ids=new Set();for(const o of c.objects){if(!validObject(o)||!allowedLand(o,shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}return c;
  }catch{return null}
 }
 export function makeDemoCity(){
@@ -75,3 +79,9 @@ export function makeDemoCity(){
  place(c,{kind:'airport',x:300,z:650,angle:0});
  c.balance=1000000000;return c;
 }
+
+export function createSpatialIndex(city,cellSize=250){
+ const cells=new Map();for(const o of city.objects){const s=shape(o),ex=extent(s,[1,0]),ez=extent(s,[0,1]);for(let x=Math.floor((s.x-ex)/cellSize);x<=Math.floor((s.x+ex)/cellSize);x++)for(let z=Math.floor((s.z-ez)/cellSize);z<=Math.floor((s.z+ez)/cellSize);z++){const k=x+','+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(o)}}
+ return {cellSize,cells};
+}
+export function hitIndexed(index,x,z){return hitObject({objects:index.cells.get(Math.floor(x/index.cellSize)+','+Math.floor(z/index.cellSize))||[]},x,z)}

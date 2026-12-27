@@ -13,3 +13,12 @@ test('vehicle geometry is merged into a small number of material batches',()=>{
   for(const child of m.children){assert.ok(child.geometry.attributes.position.count>0);assert.ok(child.geometry.boundingSphere.radius>0)}
  }
 });
+import {stepTrainNetwork} from '../src/transport.js';
+import {ferryModel} from '../src/vehicle-meshes.js';
+test('train continues over connected rails and stops at end',()=>{
+ const tracks=[{id:1,x:0,z:0,x2:40,z2:0},{id:2,x:40,z:0,x2:80,z2:0}];
+ const s=makeTrain(tracks[0]);for(let i=0;i<1000;i++)stepTrainNetwork(s,tracks,{...keys,up:true});
+ assert.equal(s.trackId,2);assert.equal(s.x,80);assert.equal(s.speed,0);
+ for(let i=0;i<1000;i++)stepTrainNetwork(s,tracks,{...keys,down:true});assert.equal(s.trackId,1);assert.equal(s.x,0);
+ assert.ok(ferryModel().children.length<12);
+});

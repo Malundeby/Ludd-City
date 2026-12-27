@@ -12,3 +12,14 @@ import {makeDemoCity} from '../src/city-state.js';
 test('stress scene has exactly 200 residences and its own budget',()=>{
  const demo=makeDemoCity();assert.equal(demo.objects.filter(o=>['house','row','apartment'].includes(o.kind)).length,200);assert.equal(demo.balance,1000000000);assert.equal(newCity().objects.length,0);assert.ok(parseCity(JSON.stringify(demo)));
 });
+test('coastal harbor must straddle shoreline, and lake occupies land',()=>{
+ const c=newCity();assert.equal(place(c,{kind:'harbor',x:0,z:0,angle:0}).ok,false);
+ assert.equal(place(c,{kind:'harbor',x:650,z:0,angle:Math.PI/2}).ok,true);
+ assert.equal(place(c,{kind:'lake',x:-100,z:100,angle:0}).ok,true);
+ assert.equal(place(c,house(-100,100)).ok,false);assert.ok(parseCity(JSON.stringify(c)));
+});
+import {createSpatialIndex,hitIndexed} from '../src/city-state.js';
+test('spatial index includes long roads, rotated houses and cell edges',()=>{
+ const c=newCity();place(c,{kind:'road',x:-400,z:1,x2:400,z2:1});place(c,house(-252,30,Math.PI/4));
+ const idx=createSpatialIndex(c);for(const [x,z] of [[-399,0],[390,2],[-250,30],[-270,29],[0,200]])assert.equal(hitIndexed(idx,x,z)?.id,hitObject(c,x,z)?.id);
+});

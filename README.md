@@ -34,3 +34,11 @@ Kabinmodus aktiverer autopilot; gå bakover i midtgangen til toalettet. Ved
 prototypekrasj kan flyet gjenopprettes gratis. Bygg minst én skinnelinje før tog;
 toget følger foreløpig bare første segment. Vær og 200-boligers testby finnes i
 innstillinger. Testbyen er isolert og blir aldri lagret over din egen by.
+
+Versjon 0.3.1: Innsjø/strand/båthavn, småbåt/ferje, sammenhengende skinner,
+figurens genser og hudtone og valgfri lyd i innstillinger. Havnen må berøre
+kysten; innsjøen er foreløpig visuell. De nye prisene er prøvebalanse.
+For iPad: åpne innstillinger → Mål 60 sek i testbyen. Ikke bytt app eller
+skjermretning. Etter fullført måling: Innstillinger → Last ned måling. Dette
+er separat fra den opprinnelige flytesten. Tilbake til min by gjenoppretter
+den lokale byen; testbyen lagres aldri.

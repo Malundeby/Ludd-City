@@ -40,3 +40,27 @@ export function stepTrain(s,track,keys,dt=1/60){
  if((s.distance===0&&s.speed<0)||(s.distance===length&&s.speed>0))s.speed=0;
  const t=s.distance/length;s.x=track.x+(track.x2-track.x)*t;s.z=track.z+(track.z2-track.z)*t;return s;
 }
+// Follow connected rail endpoints. Reversing preserves the train's orientation.
+// At a junction choose the straightest connected continuation.
+export function stepTrainNetwork(s,tracks,keys,dt=1/60){
+ let track=tracks.find(t=>t.id===s.trackId);if(!track)return s;
+ s.direction=s.direction||1;const desired=((+keys.up)-(+keys.down))*18;
+ s.speed=lerp(s.speed,desired,2,dt);
+ let length=trackLength(track),next=s.distance+s.speed*s.direction*dt;
+ if(next<0||next>length){
+  const end=next>length,ex=end?track.x2:track.x,ez=end?track.z2:track.z;
+  const mx=(track.x2-track.x)/length*(end?1:-1),mz=(track.z2-track.z)/length*(end?1:-1);
+  let best=null;
+  for(const t of tracks){if(t.id===track.id)continue;const l=trackLength(t);if(l<1)continue;
+   for(const start of [true,false]){
+    const x=start?t.x:t.x2,z=start?t.z:t.z2,gap=Math.hypot(x-ex,z-ez);if(gap>5)continue;
+    const dx=(t.x2-t.x)/l*(start?1:-1),dz=(t.z2-t.z)/l*(start?1:-1),score=mx*dx+mz*dz-gap*.05;
+    if(score>-.6&&(!best||score>best.score))best={t,start,score,l};
+   }
+  }
+  if(best){const overflow=Math.abs(next-(end?length:0));track=best.t;length=best.l;s.trackId=track.id;s.direction=(best.start?1:-1)*(s.speed>=0?1:-1);next=best.start?overflow:length-overflow}
+  else{s.speed=0;next=clamp(next,0,length)}
+ }
+ s.distance=clamp(next,0,length);const t=s.distance/length;s.x=track.x+(track.x2-track.x)*t;s.z=track.z+(track.z2-track.z)*t;
+ s.yaw=Math.atan2((track.x-track.x2)*s.direction,(track.z-track.z2)*s.direction);return s;
+}

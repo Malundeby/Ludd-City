@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity} from './city-state.js';
-import {adaptScale,summarize} from './flight.js';
+import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,hitIndexed} from './city-state.js';
+import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
-import {makeAircraft,aircraftSwitch,stepAircraft,makeBoat,stepBoat,makeTrain,stepTrain,FLIGHT_BUTTONS} from './transport.js';
-import {aircraftModel,boatModel,trainModel,cabinModel} from './vehicle-meshes.js';
+import {GameSound} from './sound.js';
+import {makeAircraft,aircraftSwitch,stepAircraft,makeBoat,stepBoat,makeTrain,stepTrainNetwork,FLIGHT_BUTTONS} from './transport.js';
+import {aircraftModel,boatModel,trainModel,cabinModel,ferryModel} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
 const status=s=>{$('status').textContent=s};
-const STORAGE='ludd-city-local-v1';
-let city=newCity(),storageOK=true,originalCity=null;
+const STORAGE='ludd-city-local-v1',sound=new GameSound();
+let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],activeBench=null,benchReport=null;
 try{const raw=localStorage.getItem(STORAGE);if(raw){const parsed=parseCity(raw);if(parsed)city=parsed;else storageOK=false;}}catch{storageOK=false}
 function save(){if(originalCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
 function showStats(){const s=cityStats(city);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.'}
@@ -40,6 +41,9 @@ function piecesFor(o,boxes,roofs,trees,marks,facades){
  const {kind,x,z,angle=0}=o,c=CATALOG[kind],a=Math.cos(angle),b=Math.sin(angle);
  const piece=(list,lx,y,lz,w,h,d,color,rot=angle)=>list.push({x:x+lx*a+lz*b,y,z:z-lx*b+lz*a,w,h,d,color,angle:rot});
  if(isLine(kind)){const len=roadLength(o),ang=Math.atan2(o.x2-x,o.z2-z),mx=(x+o.x2)/2,mz=(z+o.z2)/2;boxes.push({x:mx,y:1.07,z:mz,w:c.width,h:.12,d:len,color:kind==='rail'?'#8b8271':'#58656a',angle:ang});if(kind==='rail'){for(const side of [-1,1])boxes.push({x:mx+Math.cos(ang)*side*1.3,y:1.24,z:mz-Math.sin(ang)*side*1.3,w:.14,h:.16,d:len,color:'#4b555a',angle:ang});for(let l=2;l<len-1;l+=Math.max(3,len/85))marks.push({x:x+(o.x2-x)*l/len,y:1.16,z:z+(o.z2-z)*l/len,w:4,h:1,d:.4,color:'#685a4e',angle:ang})}else for(let l=5;l<len-3;l+=Math.max(12,len/85)){marks.push({x:x+(o.x2-x)*l/len,y:1.14,z:z+(o.z2-z)*l/len,w:.25,h:1,d:5,color:'#e6e3cc',angle:ang})}return}
+ if(kind==='lake'){piece(boxes,0,1.08,0,c.width,.13,c.depth,'#4a97ac');piece(marks,0,1.152,0,c.width*.84,1,c.depth*.79,'#559fb1');return}
+ if(kind==='beach'){piece(boxes,0,1.08,0,c.width,.13,c.depth,'#e4d19b');return}
+ if(kind==='harbor'){piece(boxes,0,1.2,0,c.width,.6,c.depth,'#9f9278');for(const lx of [-15,15])for(const lz of [-38,-15,15,38])piece(boxes,lx,.1,lz,1.4,3,1.4,'#67655e');piece(boxes,0,4,-38,20,5,10,'#eee1c6');return}
  if(kind==='park'){piece(boxes,0,1.15,0,c.width,.28,c.depth,'#71a165');for(const lx of [-8,8])for(const lz of [-8,8]){piece(boxes,lx,3,lz,.7,4,.7,'#79563d');piece(trees,lx,6,lz,3.5,7,3.5,'#517c4e')}piece(boxes,0,1.35,0,2,.2,20,'#d8c7a0');return}
  if(kind==='airport'){piece(boxes,0,1.2,0,38,.35,400,'#626c70');for(let j=-180;j<=180;j+=20)piece(marks,0,1.4,j,.6,1,9,'#f2ebcd');piece(boxes,-34,5,160,24,8,48,'#e8e0cb');piece(boxes,-34,10,160,26,2,50,'#54808d');return}
  const palette=['#ede0bf','#dce6de','#e2b79a','#d3dfe4','#e5d7be'];
@@ -56,7 +60,7 @@ function piecesFor(o,boxes,roofs,trees,marks,facades){
  piece(facades,0,2.7,c.depth/2+.09,2.3,3.4,1,'#725842');
 }
 function rebuild(){
- rebuildNature();
+ cityIndex=createSpatialIndex(city);tracks=city.objects.filter(o=>o.kind==='rail');rebuildNature();
  for(const child of [...buildGroup.children]){buildGroup.remove(child);if(child.dispose)child.dispose()}
  // Spatial batches: cull 250m cells before drawing; near/far limits remain predictable.
  const buckets=new Map();
@@ -69,11 +73,19 @@ const previewMat=new THREE.MeshBasicMaterial({color:'#f5d376',transparent:true,o
 const preview=mesh(box,previewMat,0,1.25,0,1,.45,1);preview.visible=false;
 const roadDot=mesh(cylinder,new THREE.MeshBasicMaterial({color:'#ffda72'}),0,1.35,0,2,.5,2);roadDot.visible=false;
 const avatar=new THREE.Group();scene.add(avatar);
-mesh(sphere,mat('#f0bf93'),0,2.6,0,.43,.48,.43,avatar);
-mesh(box,mat('#2e748c'),0,1.75,0,.82,1.08,.5,avatar);
+const skin=mat('#f0bf93'),shirt=mat('#2e748c');
+mesh(sphere,skin,0,2.6,0,.43,.48,.43,avatar);
+mesh(sphere,mat('#4e392b'),0,2.86,.06,.45,.25,.43,avatar);
+mesh(box,shirt,0,1.75,0,.82,1.08,.5,avatar);
+for(const x of [-.55,.55]){mesh(box,shirt,x,1.64,0,.24,.75,.35,avatar);mesh(sphere,skin,x,1.18,0,.15,.18,.15,avatar)}
+for(const x of [-.15,.15])mesh(sphere,mat('#293944'),x,2.65,-.39,.055,.055,.035,avatar);
+try{const style=JSON.parse(localStorage.getItem('ludd-city-style')||'{}');for(const [id,m,key] of [['shirt-color',shirt,'shirt'],['skin-color',skin,'skin']]){const el=$(id);if([...el.options].some(o=>o.value===style[key]))el.value=style[key];m.color.set(el.value)}}catch{}
+function saveStyle(){shirt.color.set($('shirt-color').value);skin.color.set($('skin-color').value);try{localStorage.setItem('ludd-city-style',JSON.stringify({shirt:$('shirt-color').value,skin:$('skin-color').value}))}catch{}}
+$('shirt-color').onchange=$('skin-color').onchange=saveStyle;
+$('sound').onclick=async()=>{$('sound').textContent='Lyd: '+(await sound.toggle()?'på':'av')};
 const legs=[];for(const x of [-.23,.23])legs.push(mesh(box,mat('#34495c'),x,.72,0,.31,1.05,.34,avatar));
 const car=new THREE.Group();scene.add(car);mesh(box,mat('#c04d38'),0,.85,0,2.2,.85,4.4,car);mesh(box,mat('#456c81'),0,1.45,.15,1.75,.65,2.2,car);for(const x of [-1.08,1.08])for(const z of [-1.4,1.4]){const w=mesh(cylinder,mat('#303438'),x,.45,z,.46,.38,.46,car);w.rotation.z=Math.PI/2}
-const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),train=trainModel();const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,train,cabin);
+const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainModel();const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,cabin);
 let cabinX=0,cabinZ=0,toiletUsed=false;
 let aircraft=null,boatState=null,trainState=null,vehicleCamera=0;const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
 let scale=.75,quality='auto',mode='build',selected=null,pending=null,roadStart=null,angle=0,aim=new THREE.Vector3(-650,1,0),distance=180,yaw=.45,pitch=.92,actor={x:-650,z:5,heading:0,speed:0},orbit=0,lookPitch=.16,weather=0;
@@ -86,22 +98,23 @@ function updateWeather(dt){precipitation.visible=weather>=3;if(!precipitation.vi
 const target=new THREE.Vector3(),offset=new THREE.Vector3(),ray=new THREE.Raycaster(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),-1),point=new THREE.Vector3();
 const keys={up:false,down:false,left:false,right:false};
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,scale));renderer.setSize(w,h,false)}
-window.addEventListener('resize',resize);resize();
+window.addEventListener('resize',()=>{if(activeBench)stopBench('Test avbrutt: skjermstørrelsen ble endret.');resize()});resize();
 function clampAim(){aim.x=THREE.MathUtils.clamp(aim.x,-1900,650);aim.z=THREE.MathUtils.clamp(aim.z,-1900,1900)}
 const airMode=()=>mode==='plane'||mode==='jet';
-const movingVehicle=()=>airMode()||mode==='boat'||mode==='train';
+const waterMode=()=>mode==='boat'||mode==='ferry';
+const movingVehicle=()=>airMode()||waterMode()||mode==='train';
 function view(){
  if(airMode()&&aircraft){const m=mode==='jet'?jetPlane:passengerPlane;m.position.set(aircraft.x,aircraft.y,aircraft.z);vehicleEuler.set(aircraft.pitch,aircraft.yaw,aircraft.roll);m.rotation.copy(vehicleEuler);
   if(vehicleCamera===3&&mode==='plane'){cabin.position.copy(m.position);cabin.rotation.copy(vehicleEuler);offset.set(cabinX,.08,cabinZ).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);target.set(-Math.sin(orbit),lookPitch-.16,-Math.cos(orbit)).applyEuler(vehicleEuler).add(camera.position);camera.lookAt(target)}else if(vehicleCamera===1){offset.set(0,1.5,mode==='jet'?-8:-12).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);camera.rotation.copy(vehicleEuler)}else{offset.set(vehicleCamera===2?55:0,18+lookPitch*25,vehicleCamera===2?6:55).applyAxisAngle(new THREE.Vector3(0,1,0),orbit).applyEuler(vehicleEuler);camera.position.copy(m.position).add(offset);camera.lookAt(m.position)}
- }else if(mode==='boat'&&boatState){boat.position.set(boatState.x,-.6,boatState.z);boat.rotation.y=boatState.yaw;target.set(boatState.x,2,boatState.z);offset.set(vehicleCamera===2?20:0,vehicleCamera===1?2:9,vehicleCamera===1?-3:22).applyAxisAngle(new THREE.Vector3(0,1,0),boatState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(boatState.x-Math.sin(boatState.yaw)*100,1,boatState.z-Math.cos(boatState.yaw)*100):target)}
+ }else if(waterMode()&&boatState){const b=mode==='ferry'?ferry:boat;b.position.set(boatState.x,-.6,boatState.z);b.rotation.y=boatState.yaw;target.set(boatState.x,2,boatState.z);offset.set(vehicleCamera===2?20:0,vehicleCamera===1?2:9,vehicleCamera===1?-3:mode==='ferry'?40:22).applyAxisAngle(new THREE.Vector3(0,1,0),boatState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(boatState.x-Math.sin(boatState.yaw)*100,1,boatState.z-Math.cos(boatState.yaw)*100):target)}
  else if(mode==='train'&&trainState){train.position.set(trainState.x,1,trainState.z);train.rotation.y=trainState.yaw;target.set(trainState.x,3,trainState.z);offset.set(vehicleCamera===2?24:0,vehicleCamera===1?1:12,vehicleCamera===1?-4:35).applyAxisAngle(new THREE.Vector3(0,1,0),trainState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(trainState.x-Math.sin(trainState.yaw)*100,3,trainState.z-Math.cos(trainState.yaw)*100):target)}
  else if(mode==='build'){offset.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance);camera.position.copy(aim).add(offset);camera.lookAt(aim)}
- else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);offset.set(Math.sin(actor.heading+orbit)*d,5+lookPitch*15,Math.cos(actor.heading+orbit)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}
- avatar.visible=mode==='walk';car.visible=mode==='drive';cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
+ else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);if(mode==='drive'&&vehicleCamera===1){camera.position.set(actor.x,2.8,actor.z);camera.lookAt(actor.x-Math.sin(actor.heading+orbit)*60,2.8+lookPitch*5,actor.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
+ avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
 }
 function floorAt(e){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);return ray.ray.intersectPlane(ground,point)?{x:point.x,z:point.z}:null}
 function clearPending(){pending=null;roadStart=null;preview.visible=roadDot.visible=false;$('actionbar').hidden=true}
-function select(kind){clearPending();selected=kind;angle=0;document.querySelectorAll('[data-kind]').forEach(el=>el.classList.toggle('selected',el.dataset.kind===kind));status(isLine(kind)?'Trykk der linjen skal begynne.':kind==='bulldoze'?'Trykk på noe du vil rive.':'Trykk på bakken for å plassere '+CATALOG[kind].label.toLowerCase()+'.')}
+function select(kind){clearPending();selected=kind;angle=kind==='harbor'?Math.PI/2:0;document.querySelectorAll('[data-kind]').forEach(el=>el.classList.toggle('selected',el.dataset.kind===kind));status(isLine(kind)?'Trykk der linjen skal begynne.':kind==='bulldoze'?'Trykk på noe du vil rive.':'Trykk på bakken for å plassere '+CATALOG[kind].label.toLowerCase()+'.')}
 function updatePreview(){
  if(!pending)return;const err=checkPlacement(city,pending),c=CATALOG[pending.kind],isRoad=isLine(pending.kind);
  preview.visible=true;preview.position.set(isRoad?(pending.x+pending.x2)/2:pending.x,1.25,isRoad?(pending.z+pending.z2)/2:pending.z);
@@ -109,21 +122,21 @@ function updatePreview(){
  previewMat.color.set(err?'#e76d53':'#f5d376');$('confirm').disabled=!!err;$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('actionbar').hidden=false;status(err||'Ser det riktig ut? Trykk Bygg.');
 }
 function tap(e){
- if(mode!=='build'||!selected)return;const p=floorAt(e);if(!p)return;
+ if(mode!=='build'||!selected||activeBench)return;const p=floorAt(e);if(!p)return;
  if(selected==='bulldoze'){const o=hitObject(city,p.x,p.z);if(o&&confirm('Rive '+CATALOG[o.kind].label.toLowerCase()+'?')){bulldoze(city,o.id);rebuild();save();showStats();status('Revet.')}else if(!o)status('Det er ingenting her å rive.');return}
  if(isLine(selected)){if(!roadStart){clearPending();roadStart=p;roadDot.position.set(p.x,1.35,p.z);roadDot.visible=true;status('Trykk der veien skal slutte.');return}pending={kind:selected,...roadStart,x2:p.x,z2:p.z,angle:0};}
  else pending={kind:selected,...p,angle};
  updatePreview();
 }
 let pointer=null;
-canvas.addEventListener('pointerdown',e=>{if(pointer)return;canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,orbit:e.button===2||e.shiftKey};});
+canvas.addEventListener('pointerdown',e=>{if(pointer||activeBench)return;canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,orbit:e.button===2||e.shiftKey};});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointermove',e=>{if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;if(Math.hypot(e.clientX-pointer.sx,e.clientY-pointer.sy)>7)pointer.moved=true;if(pointer.moved){if(mode==='build'){if(pointer.orbit){yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.006,.35,1.4)}else{const k=distance/Math.max(200,canvas.clientHeight);aim.x-=dx*k*Math.cos(yaw)+dy*k*Math.sin(yaw);aim.z+=dx*k*Math.sin(yaw)-dy*k*Math.cos(yaw);clampAim()}}else{orbit-=dx*.006;lookPitch=THREE.MathUtils.clamp(lookPitch+dy*.004,-.13,.6)}}pointer.x=e.clientX;pointer.y=e.clientY});
 canvas.addEventListener('pointerup',e=>{if(pointer?.id===e.pointerId){if(!pointer.moved)tap(e);pointer=null}});
 for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(pointer?.id===e.pointerId)pointer=null});
 canvas.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),42,1250)},{passive:false});
 for(const el of document.querySelectorAll('[data-kind]'))el.onclick=()=>select(el.dataset.kind);
-$('confirm').onclick=()=>{if(!pending)return;const result=place(city,pending);if(!result.ok){status(result.error);return}rebuild();save();showStats();clearPending();status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.')};
+$('confirm').onclick=()=>{if(!pending)return;const result=place(city,pending);if(!result.ok){status(result.error);return}rebuild();save();showStats();sound.ping();clearPending();status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.')};
 $('cancel').onclick=()=>{clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));status('Velg noe å bygge.')};
 $('rotate').onclick=()=>{angle+=Math.PI/4;pending.angle=angle;updatePreview()};
 $('orbit-camera').onclick=()=>{yaw+=Math.PI/4};
@@ -138,7 +151,7 @@ function startVehicle(m){
   aircraft=makeAircraft(airport?{x:airport.x,z:airport.z,y:4,yaw:airport.angle,jet:m==='jet'}:{x:aim.x,z:aim.z,y:120,jet:m==='jet'});
   $('vehicle-power').value='55';$('autopilot').textContent='Autopilot: av';
   status(airport?'Start flyet med de seks knappene.':'Prøvefly i lufta. Trykk de seks knappene.');
- }else if(m==='boat'){boatState=makeBoat(aim.z);$('vehicle-power').value='0';status('Gass for fart, piler for å svinge.')}
+ }else if(m==='boat'||m==='ferry'){boatState=makeBoat(aim.z);$('vehicle-power').value='0';status('Gass for fart, piler for å svinge.')}
  else if(m==='train'){const track=city.objects.find(o=>o.kind==='rail');if(!track)return false;trainState=makeTrain(track);status('Hold ↑ eller ↓ for å kjøre på skinnene.')}
  return true;
 }
@@ -158,11 +171,11 @@ function setMode(m){
  clearPending();clearKeys();
  if(mode==='build'&&m!=='build'){actor.x=aim.x;actor.z=aim.z;actor.speed=0}
  else if(m==='build'&&!movingVehicle())aim.set(actor.x,1,actor.z);
- if(m==='boat'||m==='plane'||m==='jet'||m==='train')startVehicle(m);
- mode=m;orbit=0;for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
+ if(m==='boat'||m==='ferry'||m==='plane'||m==='jet'||m==='train')startVehicle(m);
+ mode=m;orbit=0;if(m==='drive'){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
  $('toolbox').hidden=mode!=='build';$('movement').hidden=mode==='build';
  $('orbit-camera').hidden=$('zoom-in').hidden=$('zoom-out').hidden=mode!=='build';
- $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle();$('vehicle-throttle').hidden=mode==='train';$('autopilot').hidden=!airMode();
+ $('navigation').hidden=movingVehicle();$('vehicle-panel').hidden=!movingVehicle()&&mode!=='drive';$('vehicle-throttle').hidden=mode==='train'||mode==='drive';$('switches').hidden=true;$('rescue').hidden=true;$('toilet').hidden=true;$('autopilot').hidden=!airMode();
  if(movingVehicle())updateSwitches();
  else status(m==='build'?'Velg noe å bygge.':m==='walk'?'Bruk pilene for å gå. Dra for å se rundt.':'Hold ↑ for å kjøre. Bruk ← og → for å svinge.');
 }
@@ -174,14 +187,14 @@ window.addEventListener('keydown',e=>{if(map[e.key]&&$('menu').hidden&&!['INPUT'
 window.addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=false});window.addEventListener('blur',clearKeys);
 function move(dt){
  if(airMode()){if(vehicleCamera===3){aircraft.autopilot=true;cabinX=THREE.MathUtils.clamp(cabinX+((+keys.right)-(+keys.left))*dt*1.4,-.55,.55);cabinZ=THREE.MathUtils.clamp(cabinZ+((+keys.down)-(+keys.up))*dt*2,-9,10.5);stepAircraft(aircraft,{up:false,down:false,left:false,right:false},+$('vehicle-power').value,dt);if(aircraft.crashed){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}}else stepAircraft(aircraft,keys,+$('vehicle-power').value,dt);return}
- if(mode==='boat'){stepBoat(boatState,keys,+$('vehicle-power').value,dt);return}
- if(mode==='train'){const track=city.objects.find(o=>o.id===trainState.trackId);if(track)stepTrain(trainState,track,keys,dt);return}
+ if(waterMode()){stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt);return}
+ if(mode==='train'){stepTrainNetwork(trainState,tracks,keys,dt);return}
  if(mode==='build'){const f=(+keys.up)-(+keys.down),r=(+keys.right)-(+keys.left);aim.x+=(r*Math.cos(yaw)-f*Math.sin(yaw))*dt*distance;aim.z+=(-r*Math.sin(yaw)-f*Math.cos(yaw))*dt*distance;clampAim();return}
  const f=(+keys.up)-(+keys.down),s=(+keys.left)-(+keys.right);
  actor.heading+=s*dt*(mode==='walk'?2.1:1.3);
  const desired=f*(mode==='walk'?5:24);actor.speed+=(desired-actor.speed)*Math.min(1,dt*(mode==='walk'?10:2));
  const x=THREE.MathUtils.clamp(actor.x-Math.sin(actor.heading)*actor.speed*dt,LAND.minX+2,LAND.maxX-2),z=THREE.MathUtils.clamp(actor.z-Math.cos(actor.heading)*actor.speed*dt,LAND.minZ+2,LAND.maxZ-2);
- const o=hitObject(city,x,z);if(!o||['road','rail','park','airport'].includes(o.kind)){actor.x=x;actor.z=z}else {const current=hitObject(city,actor.x,actor.z);if(current?.id===o.id){actor.x=x;actor.z=z}else actor.speed=0}
+ const o=hitIndexed(cityIndex,x,z);if(!o||['road','rail','park','airport','beach','harbor'].includes(o.kind)){actor.x=x;actor.z=z}else {const current=hitIndexed(cityIndex,actor.x,actor.z);if(current?.id===o.id){actor.x=x;actor.z=z}else actor.speed=0}
  for(let i=0;i<legs.length;i++)legs[i].rotation.x=Math.sin(performance.now()/110+i*Math.PI)*Math.min(.6,Math.abs(actor.speed)*.14);
 }
 $('settings').onclick=()=>{clearKeys();$('menu').hidden=false};$('close-menu').onclick=()=>{$('menu').hidden=true};
@@ -195,15 +208,39 @@ $('demo-city').onclick=()=>{
  else{save();originalCity=city;city=makeDemoCity();setMode('build');aim.set(-900,1,-30);distance=550;$('demo-city').textContent='Tilbake til min by';$('save-label').textContent='Testby – ikke lagret'}
  clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));rebuild();showStats();$('menu').hidden=true;status(originalCity?'Testby med 200 boliger. Prøv fly og bil.':'Tilbake i din egen by.');
 };
+function lockBench(lock){
+ for(const element of document.querySelectorAll('.modebar button,.modebar select,#settings,#vehicle-panel button,#vehicle-panel input,#movement button'))element.disabled=lock;
+ $('bench-cancel').hidden=!lock;
+}
+function stopBench(message){activeBench=null;lockBench(false);status(message)}
+$('bench-cancel').onclick=()=>stopBench('Test avbrutt.');
+$('start-bench').onclick=()=>{
+ if(!originalCity){save();originalCity=city}
+ city=makeDemoCity();rebuild();showStats();clearPending();selected=null;aim.set(-900,1,0);setMode('build');setMode('plane');aircraft.started=6;
+ vehicleCamera=0;orbit=0;$('demo-city').textContent='Tilbake til min by';$('save-label').textContent='Testby – ikke lagret';$('menu').hidden=true;$('export-bench').hidden=true;benchReport=null;
+ const t=performance.now();last=t;frameWindowReset();activeBench={start:t,frames:[],maxCalls:0,maxTriangles:0,quality,scales:new Set()};lockBench(true);updateSwitches();status('Varmer opp i 5 sekunder …');
+};
+function frameWindowReset(){frames=[];statsAt=adjustAt=performance.now();accum=0}
+function finishBench(){
+ const b=activeBench,summary=summarize(b.frames);if(!summary){stopBench('Ingen gyldige bilder målt. Prøv igjen.');return}
+ const pass=summary&&summary.averageFps>=30&&summary.p95FrameMs<=40&&summary.over50ms<=b.frames.length*.05&&b.maxCalls<=100&&b.maxTriangles<=150000;
+ benchReport={version:'0.3.1',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
+ $('export-bench').hidden=false;$('metrics').textContent=(pass?'Målet nådd':'Målet ikke nådd')+' · '+summary.averageFps+' FPS · p95 '+summary.p95FrameMs+' ms';
+ stopBench((pass?'Målet nådd! ':'Målet ikke nådd. ')+summary.averageFps+' FPS, p95 '+summary.p95FrameMs+' ms. Rapport i innstillinger.');
+}
+$('export-bench').onclick=()=>{if(!benchReport)return;const url=URL.createObjectURL(new Blob([JSON.stringify(benchReport,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ludd-city-ytelsestest.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
 let last=performance.now(),statsAt=last,adjustAt=last,saveAt=last,frames=[],accum=0,contextLost=false;
-document.addEventListener('visibilitychange',()=>{last=performance.now();accum=0;clearKeys();if(document.hidden)save()});
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;save();status('Grafikken stoppet. Last siden på nytt.')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&activeBench)stopBench('Test avbrutt: siden gikk i bakgrunnen.');last=performance.now();accum=0;clearKeys();if(document.hidden){save();sound.update(0,false)}});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;if(activeBench)stopBench('Test avbrutt: grafikken stoppet.');save();status('Grafikken stoppet. Last siden på nytt.')});
 if(!storageOK)$('save-label').textContent='Lagring utilgjengelig';
 rebuild();showStats();view();
 function frame(now){requestAnimationFrame(frame);const raw=now-last;last=now;if(document.hidden||contextLost)return;
- if(raw>0)frames.push(raw);if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
+ if(raw>0)frames.push(raw);if(activeBench){const t=(now-activeBench.start)/1000-5;const pose=benchmarkPose(t);Object.assign(aircraft,pose,{y:90+55*Math.sin(t*Math.PI/30),started:6});accum=0}else if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
  view();for(const batch of buildGroup.children)if(batch.userData.detail)batch.visible=camera.position.y<160&&batch.boundingSphere.center.distanceTo(camera.position)<380+batch.boundingSphere.radius;updateWeather(Math.min(raw/1000,.1));renderer.render(scene,camera);
- if(now-statsAt>=1000){if(movingVehicle()){const speed=airMode()?aircraft.speed:mode==='boat'?boatState.speed:trainState.speed;$('vehicle-speed').textContent=fmt(Math.abs(speed)*3.6)+' km/t'+(airMode()?' · '+fmt(aircraft.y)+' m':'');updateSwitches();if(airMode()&&aircraft.crashed)status('Flyet trenger berging.')}const summary=summarize(frames);$('fps').textContent=(summary?Math.round(summary.averageFps):'–')+' FPS';$('metrics').textContent=city.objects.length+' bygg · '+renderer.info.render.calls+' tegnekall · '+fmt(renderer.info.render.triangles)+' trekanter · '+canvas.width+' × '+canvas.height;
+ if(activeBench){const b=activeBench,elapsed=(now-b.start)/1000;
+  if(elapsed>=5){const interval=Math.min(now,b.start+65000)-Math.max(now-raw,b.start+5000);if(interval>0)b.frames.push(interval);b.maxCalls=Math.max(b.maxCalls,renderer.info.render.calls);b.maxTriangles=Math.max(b.maxTriangles,renderer.info.render.triangles);b.scales.add(scale);const sec=Math.min(60,Math.floor(elapsed-5));if(sec!==b.lastSec){b.lastSec=sec;status('Måler testbyen · '+sec+'/60 sek.')}if(elapsed>=65)finishBench()}
+ }
+ if(now-statsAt>=1000){const sndSpeed=airMode()?aircraft.speed:waterMode()?boatState.speed:mode==='train'?trainState.speed:mode==='drive'?actor.speed:0;sound.update(sndSpeed,!activeBench&&Math.abs(sndSpeed)>.2&&$('menu').hidden);if(movingVehicle()||mode==='drive'){const speed=sndSpeed;$('vehicle-speed').textContent=fmt(Math.abs(speed)*3.6)+' km/t'+(airMode()?' · '+fmt(aircraft.y)+' m':'');if(movingVehicle())updateSwitches();if(airMode()&&aircraft.crashed)status('Flyet trenger berging.')}const summary=summarize(frames);$('fps').textContent=(summary?Math.round(summary.averageFps):'–')+' FPS';$('metrics').textContent=city.objects.length+' bygg · '+renderer.info.render.calls+' tegnekall · '+fmt(renderer.info.render.triangles)+' trekanter · '+canvas.width+' × '+canvas.height;
  if(quality==='auto'&&now-adjustAt>2500){const next=adaptScale(scale,summary);if(next!==scale){scale=next;resize()}adjustAt=now}frames=[];statsAt=now}
  if(now-saveAt>15000){save();saveAt=now}
 }

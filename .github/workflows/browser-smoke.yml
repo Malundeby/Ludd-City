@@ -17,6 +17,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm audit --omit=dev
+      - name: Report development dependency advisories
+        run: |
+          npm audit --json > /tmp/ludd-audit.json || true
+          node -e "const a=require('/tmp/ludd-audit.json'); console.log(a.metadata?.vulnerabilities); for(const [k,v] of Object.entries(a.vulnerabilities||{})) console.log(k,v.severity,JSON.stringify(v.fixAvailable));"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

@@ -58,3 +58,20 @@ export function cabinModel(){
  mesh(g,box,'#dfe4df',-1.27,-.6,10.4,.8,.18,.5);
  return compact(g);
 }
+
+export function ferryModel(){
+ const g=new THREE.Group();
+ mesh(g,sphere,'#b8c9cc',0,-.35,0,5.2,1.3,15);
+ mesh(g,box,'#e7e5dd',0,.3,0,9.2,1.8,25);
+ mesh(g,box,'#787e80',0,1.29,0,7.5,.2,22);
+ for(const side of [-1,1]){
+  mesh(g,box,'#d9ded8',side*4.2,1.8,0,.35,1.2,23);
+  mesh(g,box,'#2f657c',side*4.45,.2,0,.18,.45,24);
+ }
+ mesh(g,box,'#ecece2',0,3,4,6.2,2.4,9);
+ mesh(g,box,'#405b6b',0,3.5,-.55,5.4,.9,.12);
+ mesh(g,box,'#405b6b',0,3.5,8.55,5.4,.9,.12);
+ mesh(g,box,'#d6deda',0,4.3,4,6.8,.3,9.5);
+ for(const x of [-1.7,1.7])mesh(g,box,'#b86449',x,5.2,6,.7,1.6,.8);
+ return compact(g);
+}

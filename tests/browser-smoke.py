@@ -2,6 +2,7 @@
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
+import json
 from playwright.sync_api import sync_playwright
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory='dist'))
 Thread(target=server.serve_forever,daemon=True).start()
@@ -25,8 +26,11 @@ with sync_playwright() as p:
     page.locator('#walk-mode').click()
     page.keyboard.down('ArrowUp');page.wait_for_timeout(300);page.keyboard.up('ArrowUp')
     page.locator('#drive-mode').click()
+    page.locator('#vehicle-camera').click()
+    assert 'inne' in page.locator('#vehicle-camera').inner_text()
     page.locator('#vehicles').select_option('boat')
     assert page.locator('#vehicle-panel').is_visible()
+    page.locator('#vehicles').select_option('ferry')
     page.locator('#vehicles').select_option('plane')
     for i in range(6):
         page.locator('#switches button').nth(i).click()
@@ -37,7 +41,23 @@ with sync_playwright() as p:
     page.locator('#build-mode').click()
     page.locator('#settings').click()
     for i in range(4):page.locator('#weather').click()
-    page.locator('#close-menu').click()
+    page.locator('#shirt-color').select_option('#c65045')
+    page.locator('#demo-city').click()
+    assert 'Testby' in page.locator('#save-label').inner_text()
+    page.locator('#settings').click()
+    page.locator('#demo-city').click()
+    assert page.locator('#population').inner_text()=='4'
+    page.locator('#settings').click()
+    page.locator('#start-bench').click()
+    page.wait_for_function("document.querySelector('#bench-cancel').hidden",timeout=120000)
+    page.locator('#settings').click()
+    with page.expect_download() as info:
+        page.locator('#export-bench').click()
+    report=json.loads(info.value.path().read_text())
+    assert report['durationSeconds']==60 and report['residences']==200 and report['frames']>0
+    print('Software-rendered city benchmark:',report)
+    page.locator('#demo-city').click()
+    assert page.locator('#population').inner_text()=='4'
     page.goto(url+'/flytest.html')
     page.locator('#start').click()
     page.wait_for_function("document.querySelector('#fps').textContent !== '–'")
