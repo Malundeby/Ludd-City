@@ -131,3 +131,14 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Next: cross-origin browser HTTP verification, then deployed development API and
   private test accounts (owner approval needed), authenticated live movement,
   physical iPad 60 s benchmark. No additional Neon data/schema changes made.
+
+## Cross-origin client verification
+- Split the slow software performance benchmark and shared UI smoke into
+  independent CI jobs. Both synthetic same-origin and actual loopback
+  cross-origin HTTP runs passed in workflow 52152823059, job 161267482673.
+  Real OPTIONS preflights, bearer header, 503 after committed purchase,
+  same-request retry, salary, heartbeat, logout and local persistence checked.
+  Neither uses the real Neon branch or any actual account.
+- Hosting gate remains: a privately configured Vercel dev API with server-only
+  secrets, exact Pages origin and an approved test household. No production
+  account, new database table, or hosted API was created.
