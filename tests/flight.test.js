@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {newFlight,advance,STEP,summarize,benchmarkControls} from '../src/flight.js';
+test('neutral flight stays level',()=>{const s=newFlight();for(let i=0;i<3600;i++)advance(s,{power:55,left:0,right:0,up:0,down:0});assert.equal(s.y,220);assert.equal(s.roll,0);assert(Number.isFinite(s.z));});
+test('autolevel after releasing controls',()=>{const s=newFlight();for(let i=0;i<60;i++)advance(s,{power:55,left:1,right:0,up:1,down:0});assert(s.roll>0.4);for(let i=0;i<300;i++)advance(s,{power:55,left:0,right:0,up:0,down:0});assert(Math.abs(s.roll)<1e-6);assert(Math.abs(s.pitch)<1e-6)});
+test('benchmark deterministic and stays finite',()=>{const a=newFlight(),b=newFlight();for(let i=0;i<3600;i++){advance(a,benchmarkControls(i*STEP));advance(b,benchmarkControls(i*STEP))}assert.deepEqual(a,b);assert(Object.values(a).every(Number.isFinite))});
+test('frame metrics',()=>{assert.equal(summarize([20,20,20]).averageFps,50);assert.equal(summarize([10,70]).over50ms,1);assert.equal(summarize([]),null)});

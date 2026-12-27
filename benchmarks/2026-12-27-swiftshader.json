@@ -1,0 +1,30 @@
+{
+  "version": "0.1.0",
+  "date": "2026-12-27T13:48:22.613Z",
+  "screen": {
+    "width": 1024,
+    "height": 768,
+    "dpr": 1
+  },
+  "canvas": {
+    "width": 563,
+    "height": 422
+  },
+  "quality": "low",
+  "scales": [
+    0.55
+  ],
+  "webgl": "2",
+  "houses": 200,
+  "durationSeconds": 60,
+  "frames": 451,
+  "averageFps": 7.5,
+  "medianFrameMs": 50,
+  "p95FrameMs": 500,
+  "p99FrameMs": 1383.3,
+  "over50ms": 205,
+  "maxTriangles": 24563,
+  "maxDrawCalls": 48,
+  "performanceTargetMet": false,
+  "testEnvironment": "Headless Chromium 131 med SwiftShader; ikke iPad"
+}
