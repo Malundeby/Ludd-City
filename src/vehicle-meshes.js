@@ -32,7 +32,7 @@ export function aircraftModel(jet=false,variant='normal'){
 // Generic original vehicles, with simple lofted silhouettes instead of
 // brand-specific geometry. The rings create a rounded eight-sided body.
 function carLoft(rings){
- const positions=[],indices=[];
+ const positions=[],indices=[],uv=[];
  for(const [z,w,b,t] of rings){
   const bevel=Math.min(.13,(t-b)*.24);
   for(const [x,y] of [[-w,b+bevel],[-w*.82,b],[w*.82,b],[w,b+bevel],[w,t-bevel],[w*.75,t],[-w*.75,t],[-w,t-bevel]])positions.push(x,y,z);
@@ -42,7 +42,8 @@ function carLoft(rings){
   indices.push(a,b,c,a,c,d);
  }
  for(let j=1;j<7;j++){indices.push(0,j+1,j);const a=(rings.length-1)*8;indices.push(a,a+j,a+j+1)}
- const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
+ for(let i=0;i<rings.length;i++)for(let j=0;j<8;j++)uv.push(j/8,i/(rings.length-1));
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 export const CAR_TYPES=Object.freeze(['city','suv','van']);
 export function carModel(kind='city'){
