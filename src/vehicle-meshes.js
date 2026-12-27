@@ -11,13 +11,19 @@ function compact(group){
 }
 const box=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,16,10),cyl=new THREE.CylinderGeometry(1,1,1,12);
 function wing(points,thickness){const shape=new THREE.Shape();points.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false});g.rotateX(Math.PI/2);return g}
-export function aircraftModel(jet=false){
- const g=new THREE.Group(),white=jet?'#809399':'#edf1ee',blue=jet?'#42545c':'#326b85';
- const length=jet?11:16,body=mesh(g,sphere,white,0,0,0,jet?1.6:2.4,jet?1.4:2.5,length);
+export function aircraftModel(jet=false,variant='normal'){
+ const damaged=variant==='damaged',rescue=variant==='rescue';
+ const g=new THREE.Group(),white=jet?'#809399':'#edf1ee',blue=rescue?'#d97832':jet?'#42545c':'#326b85';
+ const length=jet?11:16;mesh(g,sphere,white,0,0,damaged?length*.18:0,jet?1.6:2.4,jet?1.4:2.5,damaged?length*.82:length);
  mesh(g,wing([[-1,-4],[-(jet?9:19),5],[-(jet?9:19),7],[-1,4],[1,4],[jet?9:19,7],[jet?9:19,5],[1,-4]],.35),white,0,-.4,0);
  mesh(g,wing([[-1,7],[-6,11],[-6,13],[0,11],[6,13],[6,11],[1,7]],.3),blue,0,0,0);
  const fin=mesh(g,box,blue,0,2.2,length*.72,.55,4.5,4.3);fin.rotation.x=.3;
- mesh(g,sphere,'#355263',0,1,-length*.70,jet?1.1:1.6,.68,jet?2.6:1.1);
+ if(!damaged)mesh(g,sphere,'#355263',0,1,-length*.70,jet?1.1:1.6,.68,jet?2.6:1.1);
+ else{
+  mesh(g,sphere,'#4e5553',0,0,-length*.64,jet?.8:1.35,jet?.82:1.48,.5);
+  const panel=mesh(g,box,'#b9b8a9',jet?.5:.8,.05,-length*.62,jet?.7:1.2,jet?.8:1.4,.22);panel.rotation.y=.7;
+ }
+ if(rescue)for(const x of [-2.17,2.17])mesh(g,box,blue,x,-.35,0,.09,.37,17);
  const engineGeo=cyl.clone();engineGeo.rotateX(Math.PI/2);
  for(const x of jet?[-1.3,1.3]:[-8,8]){const z=jet?8.5:2;mesh(g,engineGeo,blue,x,-1.8,z,1.2,1.2,4);mesh(g,engineGeo,'#293238',x,-1.8,z-2.06,.83,.83,.14)}
  if(!jet)for(const x of [-2.17,2.17])for(let i=0;i<8;i++)mesh(g,box,'#446f85',x,.4,-7+i*1.9,.07,.55,.8);
