@@ -50,6 +50,7 @@ jobs:
       - run: python tests/browser-rescue.py
       - run: python tests/browser-autoland.py
       - run: python tests/browser-cockpit.py
+      - run: python tests/browser-cabin.py
   water-browser:
     if: startsWith(github.ref, 'refs/heads/work/water-') || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
