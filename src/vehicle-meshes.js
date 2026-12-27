@@ -115,7 +115,7 @@ export function trainModel(){
 export function cabinModel(){
  const g=new THREE.Group(),wall='#e7e8df',trim='#b7c8c7',seat='#4a7385',back='#3c637a';
  mesh(g,box,'#7c898b',0,-1.55,0,4.4,.18,24);
- mesh(g,box,'#e8e8dd',0,1.9,0,4.5,.2,24);
+ mesh(g,box,wall,0,1.9,0,4.5,.2,24);
  for(const side of [-1,1]){
   // Window openings are actual gaps in the wall, not opaque blue blocks.
   const x=side*2.15;
@@ -130,12 +130,12 @@ export function cabinModel(){
    mesh(g,box,seat,side*1.38,-.7,z,1.2,.35,.72);
    mesh(g,box,back,side*1.38,-.1,z+.36,1.2,1.2,.22);
    mesh(g,box,'#dce3de',side*1.38,.47,z+.36,.80,.25,.24);
-   for(const edge of [-.54,.54])mesh(g,box,'#53646b',side*1.38+edge,-.35,z,.12,.12,.72);
+   for(const edge of [-.54,.54])mesh(g,box,back,side*1.38+edge,-.35,z,.12,.12,.72);
   }
   mesh(g,box,wall,x,.50,(prev+12)/2,.15,.84,12-prev);
  }
- mesh(g,box,'#d5d9cb',0,.1,-11.9,4.4,3.3,.2);
- mesh(g,box,'#d5d9cb',0,.1,11.9,4.4,3.3,.2);
+ mesh(g,box,wall,0,.1,-11.9,4.4,3.3,.2);
+ mesh(g,box,wall,0,.1,11.9,4.4,3.3,.2);
  // Rear lavatory on starboard side, with real room partition and fixtures.
  mesh(g,box,wall,-1.4,.05,8.2,1.6,3.1,.2);
  mesh(g,box,wall,.50,.05,10.05,.14,3.1,3.5);
@@ -144,7 +144,7 @@ export function cabinModel(){
  mesh(g,box,'#edf0e6',1.36,-1.10,10.92,.65,.7,.85);
  mesh(g,sphere,'#edf0e6',1.36,-.65,10.68,.40,.14,.50);
  mesh(g,box,'#dce3de',1.36,-.34,11.22,.61,.37,.24);
- mesh(g,box,'#dfe4df',1.98,-.60,8.93,.44,.18,.70);
+ mesh(g,box,'#dce3de',1.98,-.60,8.93,.44,.18,.70);
  mesh(g,box,'#637e87',2.04,.31,8.93,.04,.70,.61);
  mesh(g,box,'#d7e7e8',0,1.72,-2,.42,.07,17);
  compact(g);
