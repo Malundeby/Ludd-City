@@ -16,7 +16,7 @@ with sync_playwright() as p:
     assert page.locator('#cockpit-extras').is_visible()
     page.wait_for_timeout(500)
     # FOV 60, at the stationary spawn and neutral camera. Ray through first front plate.
-    page.locator('#world').click(position={'x':180,'y':564})
+    page.locator('#world').click(position={'x':247,'y':489})
     assert page.locator('#switches button').nth(1).is_enabled()
     # Drag the camera up to expose the 3D overhead panel, then click cabin light.
     page.mouse.move(500,330);page.mouse.down();page.mouse.move(500,470,steps=10);page.mouse.up()
