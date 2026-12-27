@@ -49,6 +49,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser-rescue.py
       - run: python tests/browser-autoland.py
+      - run: python tests/browser-cockpit.py
   water-browser:
     if: startsWith(github.ref, 'refs/heads/work/water-') || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
