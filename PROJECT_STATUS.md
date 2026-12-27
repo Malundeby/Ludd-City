@@ -50,3 +50,8 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Gåfigur og enkel bil for å prøve styring fra bakken; foreløpig gratis testbil, ikke reell bilhandel. Natt/overskyet er lyssetting, ikke ferdig vær.
 - Bygg og økonomiregler testet med Node. Ingen fysisk iPad-test av ny by. Miljøets Chromium manglet binærfil; nettleserrøykprøve ikke fullført lokalt.
 - Neste: faktisk nettlesertest av by, utvid skalerbarhet og modellbibliotek, lagrings-API med Neon og sikker autentisering (kun server), synkronisering/roller, kjøretøyintegrasjon, cockpit, kabin, båt/tog, vær/lyd. Ikke merk porter godkjent før testresultater foreligger.
+
+## 0.2.0 – serverforberedelse
+- Ordførerrettigheter, eierskap, lønn, maksimal fire medlemmer og revisjonskontroll er implementert i servermodulen; ingen klient kan bestemme saldo, eierskap eller rolle. SQL-adapter bruker radlås og transaksjon med idempotent kvittering.
+- Neon er tilkoblet. Etter eksplisitt godkjenning opprettet og kontrollert fem tabeller i utviklingsgrenen ludd-city-dev. Hovedgrenen kontrollert tom etterpå. Ingen kontoer, rader, sesjoner eller tilkoblingshemmeligheter opprettet eller publisert.
+- En HTTP-prototype for innlogging, snapshot og byggekommandoer finnes, med scrypt, sesjonshash, foreløpig sperring og opprinnelseskontroll. Ikke publisert eller integrasjonstestet mot DB. Krever hosting, reell driver, sikker nettverksidentifikasjon, kontoprosess og godkjenning.

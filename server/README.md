@@ -1,0 +1,31 @@
+# Server prototype (NOT deployed)
+The local city works without a server. This folder contains the first server-owned
+command model, prepared Neon SQL migration, credential hashing and PostgreSQL
+transaction adapter. No connection string, real identifiers, credentials or personal
+names belong here. No database has been changed.
+
+Next gate:
+- Connect authorized Neon and inspect the exact existing project; create isolated dev branch.
+- Review provisional login code length, rate limiting policy and sign-in UX. Implement the
+  login endpoint with atomic per-account and per-network throttling, uniform responses
+  and expiration; issue opaque tokens only after safe authentication. Set CORS to the
+  exact Pages origin; avoid browser persistent token storage and never log secrets.
+- Provision server-only database credentials in Vercel; instantiate a real PostgreSQL
+  pool and wrap service.js with authenticated, size-limited HTTP handlers. Keep SQL
+  access private. Test concurrent commands and replay handling against the dev database.
+- Create restricted invitation flow and admin-only admission operations. No anonymous signup.
+- Integrate the browser with read snapshot, command and revision-stream interfaces.
+  Keep local mode clearly separate. Never send a full editable city or client balance
+  to the server as an authoritative update. Add authoritative day scheduler tied
+  to actual verified active sessions, do not award inactivity income.
+- Evaluate realtime transport after checking the existing racing approach. Movement
+  snapshots should be separately rate-limited and use interpolation; own vehicle physics
+  must be local. Billing, auth and building commands are transactional and not dependent
+  on movement datagrams.
+- Do not ship live until roles, 4-session limit, login throttling, replay, backups,
+  privacy and physical iPad upload/load/reconnect behavior are verified.
+
+Status: SQL-skjemaet er verifisert i den separate utviklingsgrenen ludd-city-dev.
+Hovedgrenen er ikke endret. HTTP-handleren og login.js er udistribuert kode;
+en vert må sette pepper, nøyaktig tillatt origin og provide en pålitelig
+nettverksnøkkel fra sin betrodde ingress (aldri fra selvoppgitte klientheadere).
