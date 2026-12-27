@@ -6,7 +6,7 @@ export function makeAircraft({x=-650,z=0,y=120,yaw=0,jet=false}={}){
  return {x,z,y,yaw,pitch:0,roll:0,speed:0,jet,started:0,autopilot:false,crashed:false,ground:y<10};
 }
 export function aircraftSwitch(s,index){if(s.crashed||index!==s.started||s.started>=6)return false;s.started++;return true}
-export function stepAircraft(s,keys,power,dt=1/60){
+export function stepAircraft(s,keys,power,dt=1/60,runways=null){
  if(s.crashed||s.started<6)return s;
  const target=power*(s.jet?2.5:1.1)+18;
  s.speed=lerp(s.speed,target,.85,dt);
@@ -19,9 +19,45 @@ export function stepAircraft(s,keys,power,dt=1/60){
  s.x=clamp(s.x-Math.sin(s.yaw)*s.speed*Math.cos(s.pitch)*dt,-1920,1920);
  s.z=clamp(s.z-Math.cos(s.yaw)*s.speed*Math.cos(s.pitch)*dt,-1920,1920);
  if(!s.ground){s.y=Math.min(650,s.y+s.speed*Math.sin(s.pitch)*dt);
-  if(s.y<4){s.y=4;if(s.speed>45||s.pitch<-.22){s.crashed=true;s.speed=0;s.roll=.3;s.pitch=-.1}else{s.ground=true;s.pitch=0;s.speed=0;s.started=0}}
+  if(s.y<4){s.y=4;const safe=canTouchDown(s,runways);if(!safe){s.crashed=true;s.speed=0;s.roll=.22;s.pitch=-.1;s.autopilot=false}else{s.ground=true;s.pitch=0;s.roll=0;s.speed=0;s.started=0;s.autopilot=false}}
  }
  return s;
+}
+// The city airport geometry has a 38 x 400 m runway. This is forgiving
+// arcade landing logic, not a real-world aviation simulation.
+export function runwaySpawn(o){
+ return {x:o.x+Math.sin(o.angle)*150,z:o.z+Math.cos(o.angle)*150,y:4,yaw:o.angle};
+}
+export function runwayUnder(s,runways){
+ return runways.find(o=>{
+  const dx=s.x-o.x,dz=s.z-o.z,c=Math.cos(o.angle),sn=Math.sin(o.angle);
+  const lx=dx*c-dz*sn,lz=dx*sn+dz*c,delta=Math.abs(angleDelta(s.yaw,o.angle));
+  return Math.abs(lx)<=17&&Math.abs(lz)<=194&&(delta<.64||delta>Math.PI-.64);
+ })||null;
+}
+export function canTouchDown(s,runways=null){
+ if(runways===null)return s.speed<=45&&s.pitch>=-.22; // standalone flight fixture
+ if(!runways.length)return s.x<648&&s.x> -1898&&Math.abs(s.z)<1898&&s.speed<=42&&s.pitch>=-.23;
+ return !!runwayUnder(s,runways)&&s.speed<=55&&s.pitch>=-.31;
+}
+// The fictional free rescue aircraft flies over the crash site before the
+// player is returned to a repaired plane. Fixed-time, purely local cinematic.
+export function makeRescueFlight(crash,airport=null){
+ if(!crash?.crashed)return null;
+ let dx=airport?airport.x-crash.x:-350,dz=airport?airport.z-crash.z:220;
+ let distance=Math.hypot(dx,dz);if(distance<180){dx=-350;dz=220;distance=Math.hypot(dx,dz)}
+ const length=clamp(distance,260,760),ux=dx/distance,uz=dz/distance;
+ const fromX=clamp(crash.x+ux*length,-1920,1920),fromZ=clamp(crash.z+uz*length,-1920,1920);
+ const toX=clamp(crash.x-ux*70,-1920,1920),toZ=clamp(crash.z-uz*70,-1920,1920);
+ const yaw=Math.atan2(fromX-toX,fromZ-toZ),duration=clamp(Math.hypot(toX-fromX,toZ-fromZ)/90,4,9);
+ return {fromX,fromZ,toX,toZ,x:fromX,z:fromZ,y:125,yaw,elapsed:0,duration,done:false};
+}
+export function stepRescueFlight(s,dt=1/60){
+ if(!s||s.done)return s;
+ s.elapsed=Math.min(s.duration,s.elapsed+Math.max(0,Math.min(.1,dt)));
+ const t=s.elapsed/s.duration;
+ s.x=s.fromX+(s.toX-s.fromX)*t;s.z=s.fromZ+(s.toZ-s.fromZ)*t;
+ s.y=125-78*t+16*Math.sin(Math.PI*t);s.done=t>=1;return s;
 }
 export function makeBoat(z=0){return {x:920,z:clamp(z,-1850,1850),yaw:0,speed:0}}
 export function stepBoat(s,keys,power,dt=1/60){
