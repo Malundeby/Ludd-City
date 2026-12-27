@@ -1,12 +1,12 @@
 # Ludd City – Start en egen by
 
-Nettleserbasert, originalt 3D-bybyggerspill. Første milepæl er en ytelsestest, ikke et ferdig spill.
+Nettleserbasert, originalt 3D-bybyggerspill. Hovedsiden er en lokal byprototype. Den separate flytesten er beholdt; ingen av delene er et ferdig flerspillerspill.
 
 ## Utvikling
 Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build` og kjør `npm run preview`. Three.js r160 og Vite 5 er fastlåst. Bygget sikter mot Safari 15 og krever WebGL 2. Ingen backend, innlogging eller hemmeligheter i denne prototypen.
 
 ## Test på iPad Air 2
-1. Åpne den publiserte siden i Safari med iPadOS 15.8.8. Hold enheten i landskap og lukk tunge faner.
+1. Åpne https://malundeby.github.io/Ludd-City/flytest.html i Safari med iPadOS 15.8.8. Hold enheten i landskap og lukk tunge faner.
 2. Trykk Fly. Prøv piler og gass, kamera og pause.
 3. La enheten være i ro. Velg Lav og trykk Start 60 sek test. Fem sekunder oppvarming + 60 sekunder fast autonom rute (ellipse-v2 i v0.1.1). Ikke bytt app/fane eller roter enheten under testen.
 4. Last ned måleresultatet. Gjenta med Automatisk, eventuelt Middels/Høy.
@@ -22,3 +22,6 @@ Prosjektets kanoniske repo er Malundeby/Ludd-City. Kildekoden ligger på main. V
 
 ## Grafikk
 200 hus, innsjø, flyplass og enkelt fly. Alle sceneobjekter er egen prosedyregenerert geometri; Three.js brukes under MIT-lisens. Ingen eksterne modeller, bilder, lyd eller logoer. Verken Blender- eller GLB-arbeid er nødvendig i ytelsesprototypen; dette planlegges for senere kjøretøy.
+
+## Lokal byprototype
+Åpne https://malundeby.github.io/Ludd-City/. Velg bygg, trykk på bakken, roter om nødvendig og bekreft. Veier krever to punkter. Dra kartet, zoom eller roter kamera med knappene. Gå rundt eller kjør med piler. Byen lagres lokalt; eksportér JSON via innstillinger før sletting av nettleserdata. Økonomi og gratis testbil er foreløpige. Ingen flerspilling eller Neon tilkoblet. Se PROJECT_STATUS.md for porter.

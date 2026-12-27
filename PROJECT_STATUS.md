@@ -41,3 +41,12 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Lokalt: sju enhetstester og produksjonsbygg består. Ved samme startvisning: 21 tegnekall / 10 693 trekanter med 200 hus, mot tidligere 45 / 24 527. Tallene er geometri-/tegnekallmålinger, ikke dokumentasjon på iPad-FPS.
 - Neste port: fysisk iPad Air 2. Ingen videre steg eller backend-endring før den er validert.
 - Full 60 s nettleserprøve på Chromium 131/SwiftShader, Lav 665 × 499: maks 22 tegnekall / 10 703 trekanter; 6 FPS, p95 600 ms (programvarerendering, målet ikke nådd og ikke en iPad-måling). Rapporten ble lastet ned; ingen JavaScript-feil. Ute-/cockpit-/sidevisning og kameradrag sjekket; mobilvisning kontrollert.
+
+## 0.2.0 – lokal byprototype (utviklingsport, ikke enhetsgodkjent)
+- Eieren har vist to videoer fra iPad: HUD viste 58–60 FPS, 15–22 tegnekall, 200 hus og opptil 1024 × 704 px. Automatisk måling ble avbrutt rundt 57/60 sek. Full rapport/p95 og langtidstest mangler. Eieren ba om videre utvikling; behold derfor flytesten uendret på flytest.html og test ny by parallelt.
+- Ny hovedside med 4 × 4 km kystkart, fritt kamera med zoom/rotasjon, tomt land, hus/rekkehus/blokker/skyskrapere/veier/park/flyplass, plassering og bekreftelse, rotasjon, riving og kollisjonssjekk.
+- 1 million startkapital og foreløpig økonomi: 90 s aktiv spilletid per dag, 25 000 støtte/dag, 1 000 per fornøyd innbygger, ingen inaktiv inntekt, park 25 000, vei og flyplass som tidligere forslag. Justeres etter eierens tilbakemelding.
+- Lokal lagring på samme enhet og JSON eksport/import. Ikke sikker serverlagring. Byen er ikke delt mellom enheter. Ingen innlogging/Neon/roller ennå.
+- Gåfigur og enkel bil for å prøve styring fra bakken; foreløpig gratis testbil, ikke reell bilhandel. Natt/overskyet er lyssetting, ikke ferdig vær.
+- Bygg og økonomiregler testet med Node. Ingen fysisk iPad-test av ny by. Miljøets Chromium manglet binærfil; nettleserrøykprøve ikke fullført lokalt.
+- Neste: faktisk nettlesertest av by, utvid skalerbarhet og modellbibliotek, lagrings-API med Neon og sikker autentisering (kun server), synkronisering/roller, kjøretøyintegrasjon, cockpit, kabin, båt/tog, vær/lyd. Ikke merk porter godkjent før testresultater foreligger.
