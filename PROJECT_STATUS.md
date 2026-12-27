@@ -178,3 +178,22 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   water/rail mechanics and detailed models. Local executor remains offline;
   reconcile stale checkout with remote before editing. No real Neon changes
   made in this checkpoint.
+
+## Flight rescue and runway checkpoint
+- The improved flight branch passed 43 Node tests, build and actual flight
+  smoke (workflow 52157758842), then fast-forwarded main.
+- Aircraft spawns at the runway threshold; arcade touchdown checks runway
+  position, direction and forgiving speed/pitch. With no airport, a gentle
+  landing on land is possible, not on water. This is a children's game mechanic,
+  not a real pilot simulation; guided automatic landing still needs work.
+- Crash shows a separate damaged-nose low-poly model, keeps external view,
+  and allows a free animated orange rescue aircraft. After a fixed-step
+  flyover, a replacement plane is ready without changing the treasury.
+  Model created lazily; no extra draw calls while normal flight.
+- Browser test forced a crash, checked locked recovery controls, waited for
+  recovery, checked unchanged balance and restarted all six switches.
+- Pending: owner decision about the two optional peer tables in ludd-city-dev,
+  idle purge/hosted test API and iPad validation. Separate flytest preserved.
+  Next independent game work: lake navigation and harbor spawn, better
+  train/cabin/landing controls, models. Local executor is still offline;
+  remote main is canonical. No new Neon changes made.
