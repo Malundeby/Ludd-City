@@ -100,3 +100,19 @@ test('short rail or demolished link never places a coach off-track',()=>{
  stepTrainNetwork(s,makeRailNetwork([]),{...keys,up:true});assert.equal(s.speed,0);
  for(const car of [trainCarModel(true),trainCarModel(false)]){assert.ok(car.children.length<=4);assert.ok(car.children.every(x=>x.geometry.attributes.position.count>0))}
 });
+
+import {beginAutoLanding,cancelAutoLanding} from '../src/transport.js';
+test('automatic landing flies a bounded route to the selected airport and stops on its runway',()=>{
+ const a={id:1,x:-800,z:-600,angle:.5},b={id:2,x:300,z:500,angle:Math.PI/2};
+ const s=makeAircraft({x:-1100,z:-400,y:480,yaw:-2});s.started=6;s.speed=105;
+ assert.ok(beginAutoLanding(s,b));assert.equal(s.landing.airportId,2);
+ const phases=new Set();for(let i=0;i<3600&&s.landing;i++){phases.add(s.landing.phase);stepAircraft(s,keys,55,1/60,[a,b]);assert.ok(!s.crashed&&Math.abs(s.x)<=1920&&Math.abs(s.z)<=1920&&s.y>=4&&Number.isFinite(s.speed))}
+ assert.equal(s.landing,null);assert.deepEqual([...phases],['approach','final','rollout']);
+ assert.ok(s.ground&&!s.crashed);assert.equal(s.speed,0);assert.equal(s.started,0);assert.equal(runwayUnder(s,[a,b]),b);
+});
+test('landing can be cancelled and a deleted airport safely aborts without a crash',()=>{
+ const a={id:1,x:-600,z:0,angle:0};const s=makeAircraft({x:-900,z:300,y:150});s.started=6;s.speed=65;
+ assert.ok(beginAutoLanding(s,a));assert.ok(cancelAutoLanding(s));assert.equal(s.autopilot,false);
+ assert.ok(beginAutoLanding(s,a));stepAircraft(s,{...keys,left:true},55,1/60,[a]);assert.equal(s.landing,null);assert.equal(s.crashed,false);
+ assert.ok(beginAutoLanding(s,a));stepAircraft(s,keys,55,1/60,[]);assert.equal(s.landing,null);assert.equal(s.autopilot,false);assert.equal(s.crashed,false);
+});
