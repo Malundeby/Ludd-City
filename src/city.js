@@ -91,7 +91,7 @@ const legs=[];for(const x of [-.23,.23])legs.push(mesh(box,mat('#34495c'),x,.72,
 const car=new THREE.Group();scene.add(car);mesh(box,mat('#c04d38'),0,.85,0,2.2,.85,4.4,car);mesh(box,mat('#456c81'),0,1.45,.15,1.75,.65,2.2,car);for(const x of [-1.08,1.08])for(const z of [-1.4,1.4]){const w=mesh(cylinder,mat('#303438'),x,.45,z,.46,.38,.46,car);w.rotation.z=Math.PI/2}
 const passengerPlane=aircraftModel(),jetPlane=aircraftModel(true),boat=boatModel(),ferry=ferryModel(),train=trainCarModel(true),coach=trainCarModel(),trainCars=[coach,coach.clone(true)];const cabin=cabinModel();scene.add(passengerPlane,jetPlane,boat,ferry,train,...trainCars,cabin);
 let cabinX=0,cabinZ=0,toiletUsed=false;
-let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null;const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
+let aircraft=null,boatState=null,trainState=null,vehicleCamera=0,rescueFlight=null,rescueModel=null,lastCoachCount=-1;const damagedPlanes=new Map();const vehicleEuler=new THREE.Euler(0,0,0,'YXZ');
 let scale=.75,quality='auto',mode='build',selected=null,pending=null,roadStart=null,angle=0,aim=new THREE.Vector3(-650,1,0),distance=180,yaw=.45,pitch=.92,actor={x:-650,z:5,heading:0,speed:0},orbit=0,lookPitch=.16,weather=0;
 const particleCount=140,particlePos=new Float32Array(particleCount*3),particleGeo=new THREE.BufferGeometry();
 for(let i=0;i<particleCount;i++){particlePos[i*3]=(i*37%101)-50;particlePos[i*3+1]=(i*17%81)-20;particlePos[i*3+2]=(i*73%101)-50}
@@ -121,7 +121,7 @@ function view(){
  else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);if(mode==='drive'&&vehicleCamera===1){camera.position.set(actor.x,2.8,actor.z);camera.lookAt(actor.x-Math.sin(actor.heading+orbit)*60,2.8+lookPitch*5,actor.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
  let coachCount=0;for(let i=0;i<trainCars.length;i++){const car=trainCars[i],distance=12*(i+1),pose=mode==='train'&&vehicleCamera!==1&&trainState?sampleTrainBehind(trainState,railGraph,distance):null;
   car.visible=!!pose&&!!sampleTrainBehind(trainState,railGraph,distance+5.5);if(car.visible){car.position.set(pose.x,1,pose.z);car.rotation.set(0,pose.yaw,0);coachCount++}}
- const count=String(coachCount);if(canvas.dataset.trainCoaches!==count)canvas.dataset.trainCoaches=count;
+ if(coachCount!==lastCoachCount){lastCoachCount=coachCount;canvas.dataset.trainCoaches=String(coachCount)}
  avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=!crashed&&mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=!crashed&&mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
 }
 function floorAt(e){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);return ray.ray.intersectPlane(ground,point)?{x:point.x,z:point.z}:null}
