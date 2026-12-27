@@ -2,7 +2,7 @@
 // The game only activates this when an API base is explicitly configured at build time.
 export function endpoint(base,path){const u=new URL(base);if((u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))||u.username||u.password||u.search||u.hash)throw Error('INSECURE_API');return u.href.replace(/\/$/,'')+'/'+path}
 export class SharedCityClient {
- constructor(base,{fetcher=fetch,onSnapshot=()=>{},onState=()=>{},validate=()=>true,id=()=>crypto.randomUUID(),timeout=10000}={}){endpoint(base,'snapshot');this.base=base;this.fetcher=fetcher;this.validate=validate;this.timeout=timeout;this.sending=false;this.onSnapshot=onSnapshot;this.onState=onState;this.id=id;this.token=null;this.snapshot=null;this.pending=null;this.generation=0;}
+ constructor(base,{fetcher=(...args)=>globalThis.fetch(...args),onSnapshot=()=>{},onState=()=>{},validate=()=>true,id=()=>crypto.randomUUID(),timeout=10000}={}){endpoint(base,'snapshot');this.base=base;this.fetcher=fetcher;this.validate=validate;this.timeout=timeout;this.sending=false;this.onSnapshot=onSnapshot;this.onState=onState;this.id=id;this.token=null;this.snapshot=null;this.pending=null;this.generation=0;}
  async request(path,body,method='POST'){
   const generation=this.generation,headers={'Accept':'application/json'};if(body!==undefined)headers['Content-Type']='application/json';if(this.token)headers.Authorization='Bearer '+this.token;
   const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),this.timeout);
