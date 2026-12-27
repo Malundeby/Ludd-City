@@ -8,14 +8,14 @@ Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build`
 ## Test på iPad Air 2
 1. Åpne den publiserte siden i Safari med iPadOS 15.8.8. Hold enheten i landskap og lukk tunge faner.
 2. Trykk Fly. Prøv piler og gass, kamera og pause.
-3. La enheten være i ro. Velg Lav og trykk Start 60 sek test. Fem sekunder oppvarming + 60 sekunder fast autonom rute. Ikke bytt app/fane.
+3. La enheten være i ro. Velg Lav og trykk Start 60 sek test. Fem sekunder oppvarming + 60 sekunder fast autonom rute (ellipse-v2 i v0.1.1). Ikke bytt app/fane eller roter enheten under testen.
 4. Last ned måleresultatet. Gjenta med Automatisk, eventuelt Middels/Høy.
 5. Rapporter også visuell hakking, varme, nettleserkrasj, uskarphet og respons på piler. Kjør gjerne 10–15 minutter i normal bruk.
 
-Foreløpig port: gjennomsnitt >= 30 FPS, p95 <= 40 ms og <= 5 % bilder over 50 ms. Målet må også oppleves jevnt ved manuell styring. Testen avvises dersom siden blir lagt i bakgrunnen eller WebGL-kontekst mistes. Programmet viser rapporten lokalt og sender ingen enhetsdata.
+Foreløpig port: gjennomsnitt >= 30 FPS, p95 <= 40 ms og <= 5 % bilder over 50 ms, maksimalt 100 tegnekall og 150 000 trekanter. Målet må også oppleves jevnt ved manuell styring. Testen avvises dersom siden blir lagt i bakgrunnen eller WebGL-kontekst mistes. Programmet viser rapporten lokalt og sender ingen enhetsdata.
 
 ## Styring
-Piltastene / WASD eller store berøringsknapper. Gassglider. Kamera: bak, cockpit, side. Flyet begynner i lufta; fast tidssteg og selvretting. Ingen krasj/landing i testversjonen.
+Piltastene / WASD eller store berøringsknapper. Gassglider. Kamera: bak, cockpit, side. Dra på verdenen i utvendig/sidekamera for å se rundt flyet. Trykk på Kamera for å nullstille vinkelen. Flyet begynner i lufta; fast tidssteg og selvretting. Ingen krasj/landing i testversjonen. Automatisk grafikk justerer faktisk renderoppløsning (0,42–1,0 CSS-piksel per CSS-piksel) med hysterese; fast Lav er 0,65, Middels 0,9 og Høy 1,25, avgrenset til enhetens pikselratio.
 
 ## Publisering
 Prosjektets kanoniske repo er Malundeby/Ludd-City. Kildekoden ligger på main. Velg Settings > Pages > Source > GitHub Actions og kjør arbeidsflyten for publisering. Ikke endre eksisterende racing-repo ennå. Senere lenkes spillet fra den eksisterende startsiden når brukeren har godkjent det.

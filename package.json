@@ -1,6 +1,6 @@
 {
   "name": "start-en-egen-by",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Start en egen by – trinn 1",
   "scripts": {
     "test": "node --test",

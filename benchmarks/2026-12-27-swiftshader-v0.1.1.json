@@ -1,0 +1,31 @@
+{
+  "version": "0.1.1",
+  "route": "ellipse-v2",
+  "date": "2026-12-27T15:25:56.041Z",
+  "screen": {
+    "width": 1024,
+    "height": 768,
+    "dpr": 1
+  },
+  "canvas": {
+    "width": 665,
+    "height": 499
+  },
+  "quality": "low",
+  "scales": [
+    0.65
+  ],
+  "webgl": "2",
+  "houses": 200,
+  "durationSeconds": 60,
+  "frames": 357,
+  "averageFps": 6,
+  "medianFrameMs": 100,
+  "p95FrameMs": 600,
+  "p99FrameMs": 933.4,
+  "over50ms": 250,
+  "maxTriangles": 10703,
+  "maxDrawCalls": 22,
+  "performanceTargetMet": false,
+  "testEnvironment": "Headless Chromium 131 med SwiftShader; ikke iPad. Ulik rute og oppløsning fra v0.1.0, FPS kan ikke sammenlignes direkte."
+}

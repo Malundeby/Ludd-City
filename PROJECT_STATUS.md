@@ -31,3 +31,13 @@ Den selvstendige produksjons-HTML-filen startet i headless Chromium 131 med Swif
 
 ## Repository – 27. desember 2026
 Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggeplan og måledata flyttes hit. GitHub Pages må aktiveres og faktisk nettadresse verifiseres før iPad-testen. Ingen Neon- eller Vercel-endringer i dette steget.
+
+## 0.1.1 – ytelsesoptimalisering, fortsatt trinn 1
+- GitHub Pages v0.1.0 er publisert; denne oppdateringen fortsetter ytelsesarbeidet før iPad-godkjenning.
+- Vinduer/dører og vei-/rullebanemerking bruker ensidige flater i stedet for bokser; fly og cockpit er slått sammen etter materiale. Fortsatt 200 hus. Mer avrundet flykropp, motorinntak, cockpitpanel, gavltak, jordbruksfelt og strandlinje.
+- Ny 60 s tidsindeksert ellipserute over både by og vann, der passeringene ikke endres ved lav FPS. Manuell styring bruker fortsatt fast fysikksteg; testen sammenlignes kun mellom like versjoner, rute og grafikkinnstilling.
+- Bedre dynamisk oppløsning med hysterese og lavere pikselratio på skjermer med høy DPR; begrenset rendering i pause/startskjerm, mindre UI-oppdateringer under benchmark, avbryter ved skjermendring.
+- Kamerabane rundt flyet ved finger/musedrag i ute-/sidevisning. Store retningsknapper.
+- Lokalt: sju enhetstester og produksjonsbygg består. Ved samme startvisning: 21 tegnekall / 10 693 trekanter med 200 hus, mot tidligere 45 / 24 527. Tallene er geometri-/tegnekallmålinger, ikke dokumentasjon på iPad-FPS.
+- Neste port: fysisk iPad Air 2. Ingen videre steg eller backend-endring før den er validert.
+- Full 60 s nettleserprøve på Chromium 131/SwiftShader, Lav 665 × 499: maks 22 tegnekall / 10 703 trekanter; 6 FPS, p95 600 ms (programvarerendering, målet ikke nådd og ikke en iPad-måling). Rapporten ble lastet ned; ingen JavaScript-feil. Ute-/cockpit-/sidevisning og kameradrag sjekket; mobilvisning kontrollert.
