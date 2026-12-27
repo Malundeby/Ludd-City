@@ -3,11 +3,13 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright
-import json, os
+import json, os, subprocess
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory='dist'))
 Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(server.server_port)
-api='https://ludd-api.example.test'
+api=url+'/api'
+# Loopback only, with no DNS dependency. No real player or API credentials.
+subprocess.run(['npm','run','build'],check=True,env=dict(os.environ,VITE_LUDD_API_BASE=api))
 city={'schema':1,'balance':1000000,'day':1,'elapsed':0,'objects':[],'nextId':1}
 state={'revision':1,'city':city,'admissionsOpen':False,'members':[{'id':'mayor','role':'mayor','wallet':0,'nickname':'Test mayor'},{'id':'member','role':'member','wallet':0,'nickname':'Test member'}]}
 receipts=set()
@@ -16,6 +18,7 @@ logout=[]
 def handler(route):
     req=route.request
     path=req.url.rsplit('/',1)[1]
+    print('Synthetic API:',req.method,path,flush=True)
     headers={'access-control-allow-origin':url,'access-control-allow-headers':'content-type,authorization','access-control-allow-methods':'GET,POST,OPTIONS'}
     def done(data,status=200):
         route.fulfill(status=status,headers=headers,content_type='application/json',body=json.dumps(data))
@@ -49,6 +52,8 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':1024,'height':704},device_scale_factor=1,has_touch=True)
     page.set_default_timeout(30000)
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('requestfailed',lambda req:print('Failed request:',req.method,req.url.rsplit('/',1)[-1],req.failure,flush=True))
+    page.on('console',lambda msg: print('Browser:',msg.type,msg.text,flush=True) if msg.type=='error' else None)
     page.route(api+'/**',handler)
     page.goto(url);page.wait_for_function("document.querySelector('#fps').textContent !== '– FPS'")
     page.locator('[data-kind=house]').click();page.locator('#world').click(position={'x':512,'y':350});page.locator('#confirm').click()
@@ -56,7 +61,8 @@ with sync_playwright() as p:
     page.locator('#settings').click()
     assert page.locator('#shared-panel').is_visible()
     page.locator('#shared-city-id').fill('00000000-0000-0000-0000-000000000001');page.locator('#shared-nick').fill('Test mayor');page.locator('#shared-code').fill('1234567890');page.locator('#shared-login button').click()
-    page.wait_for_function("document.querySelector('#menu').hidden")
+    try:page.wait_for_function("document.querySelector('#menu').hidden",timeout=20000)
+    except Exception:raise AssertionError({'state':page.locator('#shared-state').inner_text(),'errors':errors})
     assert page.locator('#population').inner_text()=='0'
     assert 'Fellesby' in page.locator('#save-label').inner_text()
     page.locator('[data-kind=house]').click();page.locator('#world').click(position={'x':512,'y':350});page.locator('#confirm').click()
