@@ -276,13 +276,13 @@ function localPeerPose(){
 }
 function clearPeerVisuals(){
  for(const p of peerVisuals.values())scene.remove(p.model);
- peerVisuals.clear();if(canvas.dataset.remoteVisible!=='0')canvas.dataset.remoteVisible='0';
+ peerVisuals.clear();if(canvas.dataset.remoteVisible!=='0')canvas.dataset.remoteVisible='0';canvas.dataset.remoteModes='';
 }
 function drawPeerVisuals(now){
  if(!peerSession?.mesh||!localCity||!shared?.token){if(peerVisuals.size)clearPeerVisuals();return}
  peerSession.publish(localPeerPose());
  const poses=peerSession.samples(now),live=new Set(),models={walk:avatar,drive:car,boat,ferry,train,plane:passengerPlane,jet:jetPlane};
- let visible=0;
+ let visible=0;const visibleModes=[];
  for(const pose of poses){
   live.add(pose.id);let remote=peerVisuals.get(pose.id);
   if(!remote||remote.mode!==pose.mode){
@@ -292,10 +292,10 @@ function drawPeerVisuals(now){
   }
   remote.model.position.set(pose.x,pose.y,pose.z);remote.model.rotation.set(0,pose.yaw,0);
   remote.model.visible=camera.position.distanceToSquared(remote.model.position)<850*850;
-  if(remote.model.visible)visible++;
+  if(remote.model.visible){visible++;visibleModes.push(pose.mode)}
  }
  for(const [id,p] of peerVisuals)if(!live.has(id)){scene.remove(p.model);peerVisuals.delete(id)}
- const count=String(visible);if(canvas.dataset.remoteVisible!==count)canvas.dataset.remoteVisible=count;
+ const count=String(visible),modes=visibleModes.sort().join(',');if(canvas.dataset.remoteVisible!==count)canvas.dataset.remoteVisible=count;if(canvas.dataset.remoteModes!==modes)canvas.dataset.remoteModes=modes;
 }
 function peerUI(state,count){
  const message={idle:'Spillere: ikke tilkoblet',connecting:'Kobler til spillere …',connected:'Andre spillere tilkoblet: '+count,offline:'Kunne ikke koble til spillere.',network:'Nettverket er ustabilt. Prøver igjen.',rejoin:'Koble til på nytt for å møte spillere.'}[state]||'Spillere: ikke tilkoblet';
