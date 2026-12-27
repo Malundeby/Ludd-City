@@ -5,12 +5,14 @@ import './city.css';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,makeBoat,stepBoat,makeTrain,stepTrainNetwork,FLIGHT_BUTTONS} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
+import {PeerSession} from './peer-session.js';
 import {validSharedSnapshot,mayDemolish,sharedError} from './shared-view.js';
 import {aircraftModel,boatModel,trainModel,cabinModel,ferryModel} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
 const status=s=>{$('status').textContent=s};
 const STORAGE='ludd-city-local-v1',sound=new GameSound();
-let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],activeBench=null,benchReport=null,shared=null,localCity=null,sharedBusy=false,sharedPolling=false;
+let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],activeBench=null,benchReport=null,shared=null,localCity=null,sharedBusy=false,sharedPolling=false,peerSession=null;
+const peerVisuals=new Map();
 try{const raw=localStorage.getItem(STORAGE);if(raw){const parsed=parseCity(raw);if(parsed)city=parsed;else storageOK=false;}}catch{storageOK=false}
 function save(){if(originalCity||localCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
 function showStats(){const s=cityStats(city);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.'}
@@ -232,7 +234,7 @@ function updateSharedUI(message){
  $('shared-state').textContent=message||(joined?(online?'Tilkoblet fellesbyen':'Frakoblet – logg inn på nytt'):'Spill på flere enheter');
  $('shared-login').hidden=online;$('shared-leave').hidden=!joined;$('shared-leave').disabled=sharedBusy;
  $('shared-retry').hidden=!shared.pending;$('shared-retry').disabled=sharedBusy;
- $('shared-members').hidden=!online;
+ $('shared-members').hidden=!online;$('peer-controls').hidden=!(peerSession&&online);
  for(const el of $('shared-login').elements)el.disabled=sharedBusy;
  for(const id of ['demo-city','start-bench','clear-city','export-city','import-city'])$(id).disabled=joined||sharedBusy;
  const me=shared.snapshot?.members.find(m=>m.id===shared.playerId);
@@ -264,14 +266,56 @@ async function sharedCommand(type,fields){
  catch(e){status(shared.pending?'Handlingen kan ha kommet frem. Prøv samme handling igjen i Innstillinger.':sharedError(e));updateSharedUI(shared.pending?'Kontroller handlingen med Prøv igjen.':sharedError(e))}
  finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}
 }
+// Remote movement is display-only. Reuse the existing vehicle buffers instead
+// of downloading extra assets or colliding with delayed remote avatars.
+function localPeerPose(){
+ if(airMode()&&aircraft)return {mode,x:aircraft.x,y:aircraft.y,z:aircraft.z,yaw:aircraft.yaw};
+ if(waterMode()&&boatState)return {mode,x:boatState.x,y:-.6,z:boatState.z,yaw:boatState.yaw};
+ if(mode==='train'&&trainState)return {mode,x:trainState.x,y:1,z:trainState.z,yaw:trainState.yaw};
+ return {mode:mode==='drive'?'drive':'walk',x:actor.x,y:1,z:actor.z,yaw:actor.heading};
+}
+function clearPeerVisuals(){
+ for(const p of peerVisuals.values())scene.remove(p.model);
+ peerVisuals.clear();if(canvas.dataset.remoteVisible!=='0')canvas.dataset.remoteVisible='0';
+}
+function drawPeerVisuals(now){
+ if(!peerSession?.mesh||!localCity||!shared?.token){if(peerVisuals.size)clearPeerVisuals();return}
+ peerSession.publish(localPeerPose());
+ const poses=peerSession.samples(now),live=new Set(),models={walk:avatar,drive:car,boat,ferry,train,plane:passengerPlane,jet:jetPlane};
+ let visible=0;
+ for(const pose of poses){
+  live.add(pose.id);let remote=peerVisuals.get(pose.id);
+  if(!remote||remote.mode!==pose.mode){
+   if(remote)scene.remove(remote.model);
+   const template=models[pose.mode];if(!template)continue;
+   const model=template.clone(true);scene.add(model);remote={mode:pose.mode,model};peerVisuals.set(pose.id,remote);
+  }
+  remote.model.position.set(pose.x,pose.y,pose.z);remote.model.rotation.set(0,pose.yaw,0);
+  remote.model.visible=camera.position.distanceToSquared(remote.model.position)<850*850;
+  if(remote.model.visible)visible++;
+ }
+ for(const [id,p] of peerVisuals)if(!live.has(id)){scene.remove(p.model);peerVisuals.delete(id)}
+ const count=String(visible);if(canvas.dataset.remoteVisible!==count)canvas.dataset.remoteVisible=count;
+}
+function peerUI(state,count){
+ const message={idle:'Spillere: ikke tilkoblet',connecting:'Kobler til spillere …',connected:'Andre spillere tilkoblet: '+count,offline:'Kunne ikke koble til spillere.',network:'Nettverket er ustabilt. Prøver igjen.',rejoin:'Koble til på nytt for å møte spillere.'}[state]||'Spillere: ikke tilkoblet';
+ $('peer-state').textContent=message;
+ $('peer-connect').textContent=peerSession?.mesh?'Koble fra spillere':'Koble til spillere';
+ $('peer-connect').disabled=state==='connecting';
+}
 function initShared(){
  const base=import.meta.env.VITE_LUDD_API_BASE;if(!base)return;
- try{shared=new SharedCityClient(base,{validate:validSharedSnapshot,onSnapshot:applySharedSnapshot,onState:s=>{if(s==='offline'&&localCity)updateSharedUI('Frakoblet – logg inn på nytt.')}})}catch{return}
+ try{shared=new SharedCityClient(base,{validate:validSharedSnapshot,onSnapshot:applySharedSnapshot,onState:s=>{if(s==='offline'){if(peerSession)void peerSession.disconnect(false);if(localCity)updateSharedUI('Frakoblet – logg inn på nytt.')}}})}catch{return}
+ if(import.meta.env.VITE_LUDD_ENABLE_PEERS==='1'){
+  peerSession=new PeerSession({client:shared,onState:peerUI});
+  $('peer-connect').onclick=()=>{if(peerSession.mesh){void peerSession.disconnect();clearPeerVisuals()}else void peerSession.connect()};
+  setInterval(()=>{if(!document.hidden&&localCity&&shared.token&&peerSession.mesh)void peerSession.pollOnce()},2000);
+ }
  $('shared-panel').hidden=false;
  $('shared-login').onsubmit=async e=>{
   e.preventDefault();if(sharedBusy)return;if(originalCity||activeBench){updateSharedUI('Gå tilbake til din lokale by først.');return;}
   sharedBusy=true;const code=$('shared-code').value;$('shared-code').value='';updateSharedUI('Logger inn …');
-  try{await shared.login($('shared-city-id').value.trim(),$('shared-nick').value.trim(),code);setMode('build');clearPending();$('menu').hidden=true;status('Velkommen til fellesbyen!');updateSharedUI('Tilkoblet fellesbyen.')}
+  try{await shared.login($('shared-city-id').value.trim(),$('shared-nick').value.trim(),code);setMode('build');clearPending();$('menu').hidden=true;status('Velkommen til fellesbyen!');updateSharedUI('Tilkoblet fellesbyen.');if(peerSession)void peerSession.connect()}
   catch(e){updateSharedUI(sharedError(e))}
   finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}
  };
@@ -280,7 +324,7 @@ function initShared(){
   try{await shared.retry();clearPending();updateSharedUI('Handlingen er lagret.');status('Handlingen er lagret.')}catch(e){updateSharedUI(sharedError(e))}
   finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}};
  $('shared-leave').onclick=()=>{if(sharedBusy||!localCity)return;if(shared.pending&&!confirm('En handling kan fortsatt bli lagret på serveren. Gå tilbake til lokal by?'))return;
-  void shared.signOut();setMode('build');city=localCity;localCity=null;clearPending();rebuild();showStats();save();updateSharedUI();status('Tilbake i din lokale by.')};
+  if(peerSession){void peerSession.disconnect();clearPeerVisuals()}void shared.signOut();setMode('build');city=localCity;localCity=null;clearPending();rebuild();showStats();save();updateSharedUI();status('Tilbake i din lokale by.')};
  setInterval(async()=>{if(document.hidden||!localCity||!shared.token||sharedBusy||shared.pending||sharedPolling)return;
   sharedPolling=true;try{await shared.heartbeat();updateSharedUI()}catch(e){if(localCity)updateSharedUI(sharedError(e))}
   finally{sharedPolling=false}},6000);
@@ -290,7 +334,7 @@ function frameWindowReset(){frames=[];statsAt=adjustAt=performance.now();accum=0
 function finishBench(){
  const b=activeBench,summary=summarize(b.frames);if(!summary){stopBench('Ingen gyldige bilder målt. Prøv igjen.');return}
  const pass=summary&&summary.averageFps>=30&&summary.p95FrameMs<=40&&summary.over50ms<=b.frames.length*.05&&b.maxCalls<=100&&b.maxTriangles<=150000;
- benchReport={version:'0.3.1',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
+ benchReport={version:'0.3.3',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
  $('export-bench').hidden=false;$('metrics').textContent=(pass?'Målet nådd':'Målet ikke nådd')+' · '+summary.averageFps+' FPS · p95 '+summary.p95FrameMs+' ms';
  stopBench((pass?'Målet nådd! ':'Målet ikke nådd. ')+summary.averageFps+' FPS, p95 '+summary.p95FrameMs+' ms. Rapport i innstillinger.');
 }
@@ -302,7 +346,7 @@ if(!storageOK)$('save-label').textContent='Lagring utilgjengelig';
 rebuild();showStats();view();initShared();
 function frame(now){requestAnimationFrame(frame);const raw=now-last;last=now;if(document.hidden||contextLost)return;
  if(raw>0)frames.push(raw);if(activeBench){const t=(now-activeBench.start)/1000-5;const pose=benchmarkPose(t);Object.assign(aircraft,pose,{y:90+55*Math.sin(t*Math.PI/30),started:6});accum=0}else if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(!localCity&&tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
- view();for(const batch of buildGroup.children)if(batch.userData.detail)batch.visible=camera.position.y<160&&batch.boundingSphere.center.distanceTo(camera.position)<380+batch.boundingSphere.radius;updateWeather(Math.min(raw/1000,.1));renderer.render(scene,camera);
+ view();if(peerSession)drawPeerVisuals(now);for(const batch of buildGroup.children)if(batch.userData.detail)batch.visible=camera.position.y<160&&batch.boundingSphere.center.distanceTo(camera.position)<380+batch.boundingSphere.radius;updateWeather(Math.min(raw/1000,.1));renderer.render(scene,camera);
  if(activeBench){const b=activeBench,elapsed=(now-b.start)/1000;
   if(elapsed>=5){const interval=Math.min(now,b.start+65000)-Math.max(now-raw,b.start+5000);if(interval>0)b.frames.push(interval);b.maxCalls=Math.max(b.maxCalls,renderer.info.render.calls);b.maxTriangles=Math.max(b.maxTriangles,renderer.info.render.triangles);b.scales.add(scale);const sec=Math.min(60,Math.floor(elapsed-5));if(sec!==b.lastSec){b.lastSec=sec;status('Måler testbyen · '+sec+'/60 sek.')}if(elapsed>=65)finishBench()}
  }
