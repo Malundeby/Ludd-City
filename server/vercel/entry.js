@@ -17,7 +17,7 @@ function getHandler(){
  const pool=new pg.Pool({connectionString:DATABASE_URL,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:15000});
  attachDatabasePool(pool);
  pool.on('error',()=>{}); // Return generic API errors; never expose connection information.
- handler=createHandler({pool,origin:LUDD_ALLOWED_ORIGIN,pepper:LUDD_LOGIN_PEPPER,networkFromRequest:trustedNetworkKey});
+ handler=createHandler({pool,origin:LUDD_ALLOWED_ORIGIN,pepper:LUDD_LOGIN_PEPPER,networkFromRequest:trustedNetworkKey,peerSignaling:process.env.LUDD_PEER_SIGNALING==='1'});
  return handler;
 }
 export default {async fetch(request){
