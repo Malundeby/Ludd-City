@@ -197,3 +197,35 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   Next independent game work: lake navigation and harbor spawn, better
   train/cabin/landing controls, models. Local executor is still offline;
   remote main is canonical. No new Neon changes made.
+
+## v0.3.4 – water, articulated trains, automatic landing and cars
+- Lake-aware smallboat steering and safe spawning at lakes or sea/harbors;
+  rotated footprint, hull clearance and piers, restoration if a lake
+  disappears. Ferries use sea/harbors. Branch workflow 52159383053 passed.
+- Separate locomotive and two low-poly coaches follow connected rails,
+  including bends and direction reversals. Cached bounded rail graph,
+  coaches hidden if there is no track behind them. Branch workflow
+  52160134910 passed; actual browser checked moving train and camera.
+- Fixed-step automatic arcade landing at nearest or explicitly selected
+  airport: approach, final and rollout; pilot can cancel, airport deletion
+  aborts. Browser exercised cancel and complete landing in isolated demo
+  city. Workflow 52160859717 passed; main deploy 52161092563 succeeded.
+- Three original generic car models (personbil, SUV, varebil), rounded
+  body geometry, material batching and lazy local camera dashboard.
+  Car choice saved locally; remote vehicle appearance remains generic.
+  Version 0.3.4 consistently in package, UI and benchmark.
+- Branch commit 7c4542f: 51 Node tests, production build, four-peer browser
+  and actual car selection/dashboard/drive/persistence browser smoke
+  all passed (workflow 52162041877). JS output <600 kB before compression
+  for both entry points and shared library combined. No physical device
+  FPS claim; keep the original separate flytest intact.
+- These are development checkpoints, not acceptance gates. iPad Air 2
+  measurement (full 60s, p95 <=40ms) still required. No proposed prices
+  confirmed, all vehicle variants currently free. Models are original
+  procedural geometry, not final Blender/GLB assets. No new live Neon
+  changes. Two peer tables still pending explicit approval; external
+  hosting, idle purge and real-internet multiplayer not yet verified.
+- Next independent work: aircraft instrument interaction and cabin detail,
+  avatar appearance selection, better roads/airport taxiing, optional
+  device tilt, audio and cross-device measurement. Keep main playable;
+  local executor offline, remote authoritative until safely reconciled.
