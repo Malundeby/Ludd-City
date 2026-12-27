@@ -78,3 +78,15 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - GitHub Actions full v0.3.1 city benchmark completed in Chromium/SwiftShader: 44 FPS, p95 33.4 ms, p99 83.3 ms, 66/2640 frames >50 ms, max 23 draw calls/11 045 triangles. Auto scale 0.42–0.66, final 430×295. Meets provisional software-test criteria; NOT an iPad pass. Original city preserved and report downloaded. Evidence: benchmarks/2026-12-27-ci-city-v0.3.1.json.
 - Audit showed development-tool Vite/esbuild advisories, no runtime dependency advisories. Upgraded to Vite 8.4.6, explicit safari15/ios15 target. npm audit reports zero known advisories after update, 29 unit tests/build pass. New Chromium verification and real iPad check still required.
 - Server package check passed on GitHub; lockfile captured. No live hosting, DB account rows or browser API credentials configured.
+
+## Checkpoint – 27. desember 2026
+- Vite 8 production build, Pages deployment, browser smoke (including full city
+  benchmark) and server import/audit all passed on GitHub.
+- Disposable PostgreSQL 17 integration passed on GitHub: actual schema, login,
+  transaction row locking, concurrent building purchases, stale revisions,
+  idempotent replay, role permissions, salary and login lockout.
+- The next integration revision explicitly checks four-player provisioning,
+  closed admissions and rejection of a fifth account / duplicate nickname.
+- Next steps: physical iPad benchmark (main city), separate hosted test API,
+  private test account approval, client integration, authenticated presence
+  transport, four-device network test. No physical/device gate certified yet.

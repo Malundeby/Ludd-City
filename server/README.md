@@ -2,10 +2,10 @@
 The local city works without a server. This folder contains the first server-owned
 command model, prepared Neon SQL migration, credential hashing and PostgreSQL
 transaction adapter. No connection string, real identifiers, credentials or personal
-names belong here. No database has been changed.
+names belong here. The schema has been applied only on the separately approved Neon development branch; production remains untouched.
 
-Next gate:
-- Connect authorized Neon and inspect the exact existing project; create isolated dev branch.
+Deployment checklist (some items implemented locally):
+- Done: inspect the authorized Neon project and apply schema on its isolated development branch.
 - Review provisional login code length, rate limiting policy and sign-in UX. Implement the
   login endpoint with atomic per-account and per-network throttling, uniform responses
   and expiration; issue opaque tokens only after safe authentication. Set CORS to the
@@ -29,3 +29,7 @@ Status: SQL-skjemaet er verifisert i den separate utviklingsgrenen ludd-city-dev
 Hovedgrenen er ikke endret. HTTP-handleren og login.js er udistribuert kode;
 en vert må sette pepper, nøyaktig tillatt origin og provide en pålitelig
 nettverksnøkkel fra sin betrodde ingress (aldri fra selvoppgitte klientheadere).
+
+GitHub CI now uses a disposable local PostgreSQL 17 service to exercise real SQL,
+HTTP login, simultaneous purchases, revision conflicts, retries, salary, role
+checks and lockout. Never point server/integration.mjs at Neon.

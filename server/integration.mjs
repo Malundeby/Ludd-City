@@ -21,11 +21,13 @@ async function call(route,body,token){
 try{
  const schema=await readFile(new URL('./schema.sql',import.meta.url),'utf8');
  await pool.query(schema);
- const family=await provisionHousehold(pool,['Mayor Test','Member Test','Guest Test']);
+ await assert.rejects(provisionHousehold(pool,['A','B','C','D','E']),/INVALID_MEMBER_COUNT/);
+ await assert.rejects(provisionHousehold(pool,['Test User','test user']),/DUPLICATE_NICKNAME/);
+ const family=await provisionHousehold(pool,['Mayor Test','Member Test','Guest Test','Fourth Test']);
  const [mayor,member,guest]=family.players;
  const signIn=async p=>{const r=await call('login',{cityId:family.cityId,nickname:p.nickname,code:p.code});assert.equal(r.status,200);assert.ok(typeof r.data.token==='string');return r.data.token};
  const [mayorToken,memberToken]=await Promise.all([signIn(mayor),signIn(member)]);
- const snap=await call('snapshot',undefined,mayorToken);assert.equal(snap.status,200);const rev=snap.data.state.revision;
+ const snap=await call('snapshot',undefined,mayorToken);assert.equal(snap.status,200);const rev=snap.data.state.revision;assert.equal(snap.data.state.members.length,4);assert.equal(snap.data.state.admissionsOpen,false);
  const req1={requestId:randomUUID(),command:{type:'build',revision:rev,object:{kind:'house',x:0,z:0,angle:0,ownerId:'fake'}}};
  const req2={requestId:randomUUID(),command:{type:'build',revision:rev,object:{kind:'house',x:50,z:0,angle:0,ownerId:'fake'}}};
  const results=await Promise.all([call('command',req1,mayorToken),call('command',req2,memberToken)]);

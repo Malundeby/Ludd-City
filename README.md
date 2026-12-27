@@ -3,7 +3,7 @@
 Nettleserbasert, originalt 3D-bybyggerspill. Hovedsiden er en lokal byprototype. Den separate flytesten er beholdt; ingen av delene er et ferdig flerspillerspill.
 
 ## Utvikling
-Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build` og kjør `npm run preview`. Three.js r160 og Vite 8.4.6 er fastlåst. Bygget sikter mot Safari 15 og krever WebGL 2. Ingen backend, innlogging eller hemmeligheter i denne prototypen.
+Node 22+, deretter `npm ci`, `npm test`, `npm run dev`. Bygg med `npm run build` og kjør `npm run preview`. Three.js r160 og Vite 8.4.6 er fastlåst. Bygget sikter mot Safari 15 og krever WebGL 2. Ingen distribuert backend eller nettinnlogging i klienten. Serverkode ligger separat i server/; ingen hemmeligheter i repoet.
 
 ## Test på iPad Air 2
 1. Åpne https://malundeby.github.io/Ludd-City/flytest.html i Safari med iPadOS 15.8.8. Hold enheten i landskap og lukk tunge faner.
@@ -24,7 +24,7 @@ Prosjektets kanoniske repo er Malundeby/Ludd-City. Kildekoden ligger på main. V
 200 hus, innsjø, flyplass og enkelt fly. Alle sceneobjekter er egen prosedyregenerert geometri; Three.js brukes under MIT-lisens. Ingen eksterne modeller, bilder, lyd eller logoer. Verken Blender- eller GLB-arbeid er nødvendig i ytelsesprototypen; dette planlegges for senere kjøretøy.
 
 ## Lokal byprototype
-Åpne https://malundeby.github.io/Ludd-City/. Velg bygg, trykk på bakken, roter om nødvendig og bekreft. Veier krever to punkter. Dra kartet, zoom eller roter kamera med knappene. Gå rundt eller kjør med piler. Byen lagres lokalt; eksportér JSON via innstillinger før sletting av nettleserdata. Økonomi og gratis testbil er foreløpige. Ingen flerspilling eller Neon tilkoblet. Se PROJECT_STATUS.md for porter.
+Åpne https://malundeby.github.io/Ludd-City/. Velg bygg, trykk på bakken, roter om nødvendig og bekreft. Veier krever to punkter. Dra kartet, zoom eller roter kamera med knappene. Gå rundt eller kjør med piler. Byen lagres lokalt; eksportér JSON via innstillinger før sletting av nettleserdata. Økonomi og gratis testbil er foreløpige. Ingen flerspilling eller Neon tilkoblet fra spillet. Se PROJECT_STATUS.md for porter.
 
 ## Kjøretøy og testby
 Velg Bil eller Kjøretøy → båt, fly, jagerfly eller tog. Alle er gratis lokale
@@ -32,7 +32,7 @@ prøvemodeller, ikke endelige kjøp. Flyet har seks forenklede spillknapper, gas
 piler, autopilot, utvendig/innvendig/sidekamera og en enkel passasjerkabin.
 Kabinmodus aktiverer autopilot; gå bakover i midtgangen til toalettet. Ved
 prototypekrasj kan flyet gjenopprettes gratis. Bygg minst én skinnelinje før tog;
-toget følger foreløpig bare første segment. Vær og 200-boligers testby finnes i
+toget følger sammenhengende skinner og velger retteste vei i kryss. Vær og 200-boligers testby finnes i
 innstillinger. Testbyen er isolert og blir aldri lagret over din egen by.
 
 Versjon 0.3.1: Innsjø/strand/båthavn, småbåt/ferje, sammenhengende skinner,
