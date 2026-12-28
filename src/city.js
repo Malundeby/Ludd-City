@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,hitIndexed} from './city-state.js';
+import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
+import {stepGround,safeGroundSpawn,roadMarkClear} from './ground-motion.js';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater,beginAutoLanding,cancelAutoLanding} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
@@ -21,7 +22,7 @@ let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],rai
 const peerVisuals=new Map();
 try{const raw=localStorage.getItem(STORAGE);if(raw){const parsed=parseCity(raw);if(parsed)city=parsed;else storageOK=false;}}catch{storageOK=false}
 function save(){if(originalCity||localCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
-function showStats(){const s=cityStats(city);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.'}
+function showStats(){const s=cityStats(city);$('explore-grant').hidden=!!(localCity||originalCity||city.explorationGranted||!storageOK);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.';if(pending&&mode==='build')updatePreview()}
 let renderer;
 try{const context=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true,stencil:false,powerPreference:'high-performance'});if(!context)throw Error('WebGL 2 mangler');renderer=new THREE.WebGLRenderer({canvas,context,antialias:false,alpha:false});}catch(e){status('3D kunne ikke starte: '+e.message);$('fallback').hidden=false;throw e}
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -50,12 +51,12 @@ function rebuildNature(){for(const child of [...nature.children]){nature.remove(
 function piecesFor(o,boxes,roofs,trees,marks,facades){
  const {kind,x,z,angle=0}=o,c=CATALOG[kind],a=Math.cos(angle),b=Math.sin(angle);
  const piece=(list,lx,y,lz,w,h,d,color,rot=angle)=>list.push({x:x+lx*a+lz*b,y,z:z-lx*b+lz*a,w,h,d,color,angle:rot});
- if(isLine(kind)){const len=roadLength(o),ang=Math.atan2(o.x2-x,o.z2-z),mx=(x+o.x2)/2,mz=(z+o.z2)/2;boxes.push({x:mx,y:1.07,z:mz,w:c.width,h:.12,d:len,color:kind==='rail'?'#8b8271':'#58656a',angle:ang});if(kind==='rail'){for(const side of [-1,1])boxes.push({x:mx+Math.cos(ang)*side*1.3,y:1.24,z:mz-Math.sin(ang)*side*1.3,w:.14,h:.16,d:len,color:'#4b555a',angle:ang});for(let l=2;l<len-1;l+=Math.max(3,len/85))marks.push({x:x+(o.x2-x)*l/len,y:1.16,z:z+(o.z2-z)*l/len,w:4,h:1,d:.4,color:'#685a4e',angle:ang})}else for(let l=5;l<len-3;l+=Math.max(12,len/85)){marks.push({x:x+(o.x2-x)*l/len,y:1.14,z:z+(o.z2-z)*l/len,w:.25,h:1,d:5,color:'#e6e3cc',angle:ang})}return}
+ if(isLine(kind)){const len=roadLength(o),ang=Math.atan2(o.x2-x,o.z2-z),mx=(x+o.x2)/2,mz=(z+o.z2)/2;boxes.push({x:mx,y:kind==='rail'?1.07:1.085,z:mz,w:c.width,h:.12,d:len,color:kind==='rail'?'#8b8271':'#58656a',angle:ang});if(kind==='rail'){for(const side of [-1,1])boxes.push({x:mx+Math.cos(ang)*side*1.3,y:1.24,z:mz-Math.sin(ang)*side*1.3,w:.14,h:.16,d:len,color:'#4b555a',angle:ang});for(let l=2;l<len-1;l+=Math.max(3,len/85))marks.push({x:x+(o.x2-x)*l/len,y:1.16,z:z+(o.z2-z)*l/len,w:4,h:1,d:.4,color:'#685a4e',angle:ang})}else for(let l=5;l<len-3;l+=Math.max(12,len/85)){const px=x+(o.x2-x)*l/len,pz=z+(o.z2-z)*l/len;if(roadMarkClear(cityIndex,o,px,pz))marks.push({x:px,y:1.155,z:pz,w:.25,h:1,d:5,color:'#e6e3cc',angle:ang})}return}
  if(kind==='lake'){piece(boxes,0,1.035,0,c.width,.07,c.depth,'#d6c496');piece(boxes,0,1.08,0,c.width-3,.13,c.depth-3,'#4a97ac');piece(marks,0,1.152,0,c.width*.84,1,c.depth*.79,'#559fb1');return}
  if(kind==='beach'){piece(boxes,0,1.08,0,c.width,.13,c.depth,'#e4d19b');return}
  if(kind==='harbor'){piece(boxes,0,1.2,0,c.width,.6,c.depth,'#9f9278');for(const lx of [-15,15])for(const lz of [-38,-15,15,38])piece(boxes,lx,.1,lz,1.4,3,1.4,'#67655e');piece(boxes,0,4,-38,20,5,10,'#eee1c6');for(let z=-20;z<=30;z+=10)piece(marks,0,1.51,z,.55,1,4,'#e9dfbd');return}
  if(kind==='park'){piece(boxes,0,1.15,0,c.width,.28,c.depth,'#71a165');for(const lx of [-8,8])for(const lz of [-8,8]){piece(boxes,lx,3,lz,.7,4,.7,'#79563d');piece(trees,lx,6,lz,3.5,7,3.5,'#517c4e')}piece(boxes,0,1.35,0,2,.2,20,'#d8c7a0');return}
- if(kind==='airport'){piece(boxes,0,1.2,0,38,.35,400,'#626c70');for(let j=-180;j<=180;j+=20)piece(marks,0,1.4,j,.6,1,9,'#f2ebcd');piece(boxes,-34,5,160,24,8,48,'#e8e0cb');piece(boxes,-34,10,160,26,2,50,'#54808d');return}
+ if(kind==='airport'){piece(boxes,-34,1.085,202.5,10,.12,37,'#58656a');piece(boxes,-34,1.12,186,27,.16,8,'#8a9699');piece(boxes,0,1.2,0,38,.35,400,'#626c70');for(let j=-180;j<=180;j+=20)piece(marks,0,1.4,j,.6,1,9,'#f2ebcd');piece(boxes,-34,5,160,24,8,48,'#e8e0cb');piece(boxes,-34,10,160,26,2,50,'#54808d');return}
  const palette=['#ede0bf','#dce6de','#e2b79a','#d3dfe4','#e5d7be'];
  const wall=palette[(o.id||0)%palette.length],height=kind==='tower'?112:kind==='apartment'?28:kind==='row'?10:9;
  piece(boxes,0,1+height/2,0,c.width,height,c.depth,wall);
@@ -81,6 +82,10 @@ function rebuild(){
 }
 const previewMat=new THREE.MeshBasicMaterial({color:'#f5d376',transparent:true,opacity:.55,depthWrite:false});
 const preview=mesh(box,previewMat,0,1.25,0,1,.45,1);preview.visible=false;
+const airportGhost=new THREE.Group();scene.add(airportGhost);airportGhost.visible=false;
+const ghostRunway=new THREE.MeshBasicMaterial({color:'#36474f',transparent:true,opacity:.7,depthWrite:false});
+const ghostBuilding=new THREE.MeshBasicMaterial({color:'#f4edcd',transparent:true,opacity:.85,depthWrite:false});
+mesh(box,ghostRunway,0,1,0,38,.12,400,airportGhost);mesh(box,ghostBuilding,-34,1,160,24,.2,48,airportGhost);mesh(box,ghostRunway,-34,1,202.5,10,.13,37,airportGhost);
 const roadDot=mesh(cylinder,new THREE.MeshBasicMaterial({color:'#ffda72'}),0,1.35,0,2,.5,2);roadDot.visible=false;
 let avatarLook=0;try{avatarLook=encodeStyle(JSON.parse(localStorage.getItem('ludd-city-style')||'{}'))}catch{}
 const avatarModel=createAvatar(avatarLook),avatar=avatarModel.root;scene.add(avatar);
@@ -131,19 +136,43 @@ function view(){
  avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=!crashed&&mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=!crashed&&mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
 }
 function floorAt(e){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);return ray.ray.intersectPlane(ground,point)?{x:point.x,z:point.z}:null}
-function clearPending(){pending=null;roadStart=null;preview.visible=roadDot.visible=false;$('actionbar').hidden=true}
-function select(kind){clearPending();selected=kind;angle=kind==='harbor'?Math.PI/2:0;document.querySelectorAll('[data-kind]').forEach(el=>el.classList.toggle('selected',el.dataset.kind===kind));status(isLine(kind)?'Trykk der linjen skal begynne.':kind==='bulldoze'?'Trykk på noe du vil rive.':'Trykk på bakken for å plassere '+CATALOG[kind].label.toLowerCase()+'.')}
+function clearPending(){pending=null;roadStart=null;preview.visible=roadDot.visible=airportGhost.visible=false;$('actionbar').hidden=true;$('line-reset').hidden=true}
+function beginLine(p){roadStart={x:p.x,z:p.z};roadDot.position.set(p.x,1.35,p.z);roadDot.visible=true;$('line-reset').hidden=selected!=='road';status(p.snapped?'Koblet til! Trykk neste punkt.':'Trykk der linjen skal slutte.')}
+function airportZoom(){distance=Math.max(distance,canvas.clientWidth<canvas.clientHeight?850:640)}
+function select(kind){
+ clearPending();selected=kind;angle=kind==='harbor'?Math.PI/2:0;
+ document.querySelectorAll('[data-kind]').forEach(el=>el.classList.toggle('selected',el.dataset.kind===kind));
+ if(kind==='airport'){airportZoom();pending={kind,x:aim.x,z:aim.z,angle};updatePreview();return}
+ status(isLine(kind)?'Trykk der linjen skal begynne.':kind==='bulldoze'?'Trykk på noe du vil rive.':'Trykk på bakken for å plassere '+CATALOG[kind].label.toLowerCase()+'.')
+}
 function updatePreview(){
- if(!pending)return;const err=checkPlacement(city,pending),c=CATALOG[pending.kind],isRoad=isLine(pending.kind);
+ if(!pending)return;const err=checkPlacement(city,pending),c=CATALOG[pending.kind],isRoad=isLine(pending.kind),airport=pending.kind==='airport';
  preview.visible=true;preview.position.set(isRoad?(pending.x+pending.x2)/2:pending.x,1.25,isRoad?(pending.z+pending.z2)/2:pending.z);
  preview.scale.set(c.width,.45,isRoad?Math.max(1,roadLength(pending)):c.depth);preview.rotation.y=isRoad?Math.atan2(pending.x2-pending.x,pending.z2-pending.z):pending.angle;
- previewMat.color.set(err?'#e76d53':'#f5d376');$('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('actionbar').hidden=false;status(err||'Ser det riktig ut? Trykk Bygg.');
+ airportGhost.visible=airport;if(airport){airportGhost.position.set(pending.x,1.25,pending.z);airportGhost.rotation.y=pending.angle}
+ previewMat.color.set(err?'#e76d53':airport?'#67c59b':'#f5d376');
+ $('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('find-airport').hidden=!airport;$('line-reset').hidden=true;$('actionbar').hidden=false;
+ const hint=err?explainPlacement(city,pending):airport?'Flyplassen passer! Innkjørselen er ved terminalen.':'Klar til å bygge.';
+ $('placement-hint').textContent=hint;$('placement-hint').dataset.error=String(!!err);status(err?hint:airport?'Flyplass · 430 × 100 m':'Ser det riktig ut? Trykk Bygg.');
+}
+$('find-airport').onclick=()=>{
+ if(selected!=='airport'||activeBench||sharedBusy||shared?.pending)return;
+ if(city.balance<CATALOG.airport.price){if(pending)updatePreview();status('Mangler '+fmt(CATALOG.airport.price-city.balance)+' kr.');return}
+ const site=findAirportSite(city,pending||aim,angle);
+ if(!site){status('Fant ingen stor nok ledig plass.');$('placement-hint').textContent='Fant ingen stor nok ledig plass. Prøv et annet område.';return}
+ pending=site;angle=site.angle;aim.set(site.x,1,site.z);airportZoom();updatePreview();
+};
+$('line-reset').onclick=()=>{clearPending();status('Trykk der den nye veien skal begynne.')};
+function finishPlacement(o){
+ clearPending();
+ if(selected==='road'&&o?.kind==='road'){beginLine({x:o.x2,z:o.z2,snapped:true});status('Veien er bygget! Trykk neste punkt, eller Ny vei.')}
+ else status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.');
 }
 function tap(e){
  if(airMode()&&vehicleCamera===1&&flightCockpit?.root.visible&&!activeBench){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const index=cockpitButtonAt(ray,flightCockpit);if(index!==null){if(index<6)activateFlightSwitch(index);else toggleCockpitExtra(index-6)}return}
  if(mode!=='build'||!selected||activeBench)return;if(localCity&&(!shared?.token||sharedBusy||shared.pending)){status('Åpne Innstillinger for å koble til eller prøve forrige handling igjen.');return}const p=floorAt(e);if(!p)return;
  if(selected==='bulldoze'){const o=hitObject(city,p.x,p.z);if(localCity&&o&&!mayDemolish(shared.snapshot,shared.playerId,o)){status('Du kan bare rive det du har bygget selv.');return}if(o&&confirm('Rive '+CATALOG[o.kind].label.toLowerCase()+'?')){if(localCity){void sharedCommand('demolish',{id:o.id});return}bulldoze(city,o.id);rebuild();save();showStats();status('Revet.')}else if(!o)status('Det er ingenting her å rive.');return}
- if(isLine(selected)){if(!roadStart){clearPending();roadStart=p;roadDot.position.set(p.x,1.35,p.z);roadDot.visible=true;status('Trykk der veien skal slutte.');return}pending={kind:selected,...roadStart,x2:p.x,z2:p.z,angle:0};}
+ if(isLine(selected)){const q=snapLinePoint(city,p,selected,Math.max(8,distance*.035));if(!roadStart){clearPending();beginLine(q);return}pending={kind:selected,...roadStart,x2:q.x,z2:q.z,angle:0};}
  else pending={kind:selected,...p,angle};
  updatePreview();
 }
@@ -155,13 +184,13 @@ canvas.addEventListener('pointerup',e=>{if(pointer?.id===e.pointerId){if(!pointe
 for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(pointer?.id===e.pointerId)pointer=null});
 canvas.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),42,1250)},{passive:false});
 for(const el of document.querySelectorAll('[data-kind]'))el.onclick=()=>select(el.dataset.kind);
-$('confirm').onclick=()=>{if(!pending)return;if(localCity){void sharedCommand('build',{object:{...pending}});return}const result=place(city,pending);if(!result.ok){status(result.error);return}rebuild();save();showStats();sound.ping();clearPending();status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.')};
+$('confirm').onclick=()=>{if(!pending)return;if(localCity){void sharedCommand('build',{object:{...pending}});return}const result=place(city,pending);if(!result.ok){updatePreview();return}rebuild();save();showStats();sound.ping();finishPlacement(result.object)};
 $('cancel').onclick=()=>{clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));status('Velg noe å bygge.')};
 $('rotate').onclick=()=>{angle+=Math.PI/4;pending.angle=angle;updatePreview()};
 $('orbit-camera').onclick=()=>{yaw+=Math.PI/4};
 $('zoom-in').onclick=()=>{distance=Math.max(42,distance*.75)};
 $('zoom-out').onclick=()=>{distance=Math.min(1250,distance*1.35)};
-$('center').onclick=()=>{if(mode==='build'){aim.set(-650,1,0);distance=180;yaw=.45}else if(movingVehicle()){startVehicle(mode)}else{actor.x=-650;actor.z=5;actor.speed=0}};
+$('center').onclick=()=>{if(mode==='build'){aim.set(-650,1,0);distance=180;yaw=.45}else if(movingVehicle()){startVehicle(mode)}else{const safe=safeGroundSpawn(cityIndex,-650,5,mode);if(safe){actor.x=safe.x;actor.z=safe.z;actor.speed=0}}};
 function clearKeys(){for(const k in keys)keys[k]=false;document.querySelectorAll('[data-dir]').forEach(e=>e.classList.remove('selected'))}
 function startVehicle(m){
  rescueFlight=null;if(rescueModel)rescueModel.visible=false;vehicleCamera=0;cabinState=makeCabinState();cabinUISignature='';$('vehicle-camera').textContent='Kamera: ute';orbit=0;lookPitch=.16;
@@ -218,9 +247,14 @@ $('cabin-seat').onclick=()=>{if(mode!=='plane'||vehicleCamera!==3||aircraft?.cra
 function setMode(m){
  if(m===mode)return;
  if(m==='train'&&!city.objects.some(o=>o.kind==='rail')){status('Bygg skinner før du kjører tog.');$('vehicles').value='';return}
- rescueFlight=null;if(rescueModel)rescueModel.visible=false;$('vehicle-camera').disabled=false;clearPending();clearKeys();
- if(mode==='build'&&m!=='build'){actor.x=aim.x;actor.z=aim.z;actor.speed=0}
+ if(m==='walk'||m==='drive'){
+  const origin=mode==='build'?aim:mode==='train'&&trainState?trainState:airMode()&&aircraft?.ground?aircraft:waterMode()&&boatState&&boatState.x<=LAND.maxX+100?boatState:actor;
+  const safe=safeGroundSpawn(cityIndex,origin.x,origin.z,m);
+  if(!safe){status('Ikke plass her. Velg et åpent område.');return}
+  actor.x=safe.x;actor.z=safe.z;actor.speed=0;
+ }else if(mode==='build'&&m!=='build'){actor.x=aim.x;actor.z=aim.z;actor.speed=0}
  else if(m==='build'&&!movingVehicle())aim.set(actor.x,1,actor.z);
+ rescueFlight=null;if(rescueModel)rescueModel.visible=false;$('vehicle-camera').disabled=false;clearPending();clearKeys();
  if(m==='boat'||m==='ferry'||m==='plane'||m==='jet'||m==='train')startVehicle(m);
  mode=m;orbit=0;if(m==='drive'){vehicleCamera=0;$('vehicle-camera').textContent='Kamera: ute'}for(const n of ['build','walk','drive'])$(n+'-mode').classList.toggle('selected',n===mode);$('vehicles').value=movingVehicle()?m:'';
  $('toolbox').hidden=mode!=='build';$('movement').hidden=mode==='build';
@@ -242,16 +276,13 @@ function move(dt){
  if(waterMode()){if(!canBoatNavigate(boatState.x,boatState.z)){startVehicle(mode);status('Båten er flyttet til trygt vann.');return}stepBoat(boatState,keys,+$('vehicle-power').value*(mode==='ferry'?.7:1),dt,canBoatNavigate);return}
  if(mode==='train'){if(!railGraph.byId.has(trainState.trackId)){if(tracks.length){startVehicle('train');status('Toget er flyttet til et gyldig spor.')}else{actor.x=trainState.x;actor.z=trainState.z;actor.heading=trainState.yaw;setMode('walk');status('Togsporet er fjernet. Bygg nye skinner.')}return}stepTrainNetwork(trainState,railGraph,keys,dt);return}
  if(mode==='build'){const f=(+keys.up)-(+keys.down),r=(+keys.right)-(+keys.left);aim.x+=(r*Math.cos(yaw)-f*Math.sin(yaw))*dt*distance;aim.z+=(-r*Math.sin(yaw)-f*Math.cos(yaw))*dt*distance;clampAim();return}
- const f=(+keys.up)-(+keys.down),s=(+keys.left)-(+keys.right);
- actor.heading+=s*dt*(mode==='walk'?2.1:1.3);
- const desired=f*(mode==='walk'?5:24);actor.speed+=(desired-actor.speed)*Math.min(1,dt*(mode==='walk'?10:2));
- const x=THREE.MathUtils.clamp(actor.x-Math.sin(actor.heading)*actor.speed*dt,LAND.minX+2,LAND.maxX-2),z=THREE.MathUtils.clamp(actor.z-Math.cos(actor.heading)*actor.speed*dt,LAND.minZ+2,LAND.maxZ-2);
- const o=hitIndexed(cityIndex,x,z);if(!o||['road','rail','park','airport','beach','harbor'].includes(o.kind)){actor.x=x;actor.z=z}else {const current=hitIndexed(cityIndex,actor.x,actor.z);if(current?.id===o.id){actor.x=x;actor.z=z}else actor.speed=0}
+ stepGround(actor,keys,mode,dt,cityIndex);
  poseAvatar(avatarModel,performance.now()/110,mode==='walk'?Math.min(.6,Math.abs(actor.speed)*.14):0);
 }
 $('settings').onclick=()=>{clearKeys();$('menu').hidden=false};$('close-menu').onclick=()=>{$('menu').hidden=true};
 $('quality').onchange=()=>{quality=$('quality').value;scale={low:.65,medium:.9,high:1.25,auto:.75}[quality];resize()};
 $('weather').onclick=()=>{weather=(weather+1)%5;const colors=['#b0d6e3','#152b45','#879ca7','#758f9f','#b7cbd2'];scene.background.set(colors[weather]);scene.fog.color.set(colors[weather]);ambient.intensity=[2.1,.65,1.4,1.3,1.8][weather];sun.intensity=[2,.2,.65,.4,.8][weather];particleMat.size=weather===3?.75:1.5;$('weather').textContent='Vær: '+['sol','natt','overskyet','regn','snø'][weather]};
+$('explore-grant').onclick=()=>{if(localCity||originalCity||activeBench||!storageOK||!grantExploration(city))return;save();showStats();$('menu').hidden=true;status('100 millioner ekstra! Bygg og utforsk.');sound.ping()};
 $('export-city').onclick=()=>{if(localCity){alert('Fellesbyen kan ikke eksporteres her.');return}if(originalCity){alert('Testbyen lagres ikke. Gå tilbake til din egen by først.');return}const url=URL.createObjectURL(new Blob([JSON.stringify(city,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ludd-city.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
 $('import-city').onchange=async e=>{if(localCity){e.target.value='';return}if(originalCity){alert('Gå tilbake til din egen by først.');e.target.value='';return}const f=e.target.files[0];if(!f)return;if(f.size>2000000){alert('Filen er for stor.');return}const imported=parseCity(await f.text());if(!imported){alert('Dette er ikke en gyldig byfil.');return}if(!localCity&&confirm('Erstatte byen med den lagrede byen?')){setMode('build');city=imported;storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}e.target.value=''};
 $('clear-city').onclick=()=>{if(localCity)return;if(originalCity){alert('Gå tilbake til din egen by først.');return}if(confirm('Slette den lokale byen og starte på nytt?')){setMode('build');city=newCity();storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}};
@@ -310,7 +341,7 @@ function applySharedSnapshot(snapshot){
 async function sharedCommand(type,fields){
  if(!localCity||!shared?.token||sharedBusy||shared.pending){status('Vent på tilkobling eller prøv forrige handling igjen i Innstillinger.');return}
  sharedBusy=true;updateSharedUI('Sender handling …');
- try{await shared.command(type,fields);clearPending();sound.ping();status(type==='build'?'Bygget!':type==='demolish'?'Revet.':'Lønn sendt.');updateSharedUI('Lagret i fellesbyen.')}
+ try{await shared.command(type,fields);sound.ping();if(type==='build')finishPlacement(fields.object);else{clearPending();status(type==='demolish'?'Revet.':'Lønn sendt.')}updateSharedUI('Lagret i fellesbyen.')}
  catch(e){status(shared.pending?'Handlingen kan ha kommet frem. Prøv samme handling igjen i Innstillinger.':sharedError(e));updateSharedUI(shared.pending?'Kontroller handlingen med Prøv igjen.':sharedError(e))}
  finally{sharedBusy=false;updateSharedUI($('shared-state').textContent)}
 }
