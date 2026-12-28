@@ -59,6 +59,9 @@ export function stepGround(actor,keys,mode,dt,index){
  }
  const f=Number(!!keys.up)-Number(!!keys.down),steer=Number(!!keys.left)-Number(!!keys.right);
  actor.heading=Math.atan2(Math.sin(actor.heading+steer*dt*(drive?1.3:2.1)),Math.cos(actor.heading+steer*dt*(drive?1.3:2.1)));
+ // A short forward probe prevents the motor from repeatedly creeping
+ // into a wall when the accelerator is held. Reverse/turn remain possible.
+ if(drive&&f&&groundBlocked(index,actor.x-Math.sin(actor.heading)*f*.20,actor.z-Math.cos(actor.heading)*f*.20,r)){actor.speed=0;return actor}
  const max=drive?(onRoad(index,actor.x,actor.z)?24:16):5,desired=f*(drive&&f<0?8:max);
  actor.speed+=(desired-actor.speed)*Math.min(1,dt*(drive?2:10));
  const nx=actor.x-Math.sin(actor.heading)*actor.speed*dt,nz=actor.z-Math.cos(actor.heading)*actor.speed*dt;
