@@ -29,8 +29,8 @@ with sync_playwright() as p:
     assert page.locator('#car-type').input_value()=='van'
     # A real building directly ahead stops the full car hull rather than
     # allowing the vehicle to pass through. Reverse remains available.
-    page.evaluate("""localStorage.setItem('ludd-city-local-v1',JSON.stringify({schema:1,balance:900000,day:1,elapsed:0,nextId:2,objects:[{id:1,kind:'house',x:-650,z:-28,angle:0}]}))""")
-    page.reload();page.locator('#drive-mode').click()
+    page.add_init_script("""if(!sessionStorage.getItem('car-fixture')){sessionStorage.setItem('car-fixture','1');localStorage.setItem('ludd-city-local-v1',JSON.stringify({schema:1,balance:900000,day:1,elapsed:0,nextId:2,objects:[{id:1,kind:'house',x:-650,z:-28,angle:0}]}))}""")
+    page.reload();assert page.locator('#population').inner_text()=='4';page.locator('#drive-mode').click()
     page.keyboard.down('ArrowUp')
     page.wait_for_function("parseInt(document.querySelector('#vehicle-speed').textContent,10)>10")
     page.wait_for_function("parseInt(document.querySelector('#vehicle-speed').textContent,10)===0")
