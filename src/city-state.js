@@ -30,14 +30,80 @@ function overlap(a,b){for(const v of [...axes(a),...axes(b)]){if(Math.abs((a.x-b
 function land(s){let x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x>=LAND.minX&&s.x+x<=LAND.maxX&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
 function allowedLand(o,s){if(o.kind!=='harbor')return land(s);const x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x<LAND.maxX-3&&s.x+x>LAND.maxX+35&&s.x-x>LAND.maxX-85&&s.x+x<LAND.maxX+100&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
 function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
-export function checkPlacement(city,o){
- if(!validObject(o))return 'Ugyldig plassering';
- if(city.objects.length>=MAX_OBJECTS)return 'Byen er full i denne testversjonen';
+function candidatesForShape(index,s){
+ const ex=extent(s,[1,0]),ez=extent(s,[0,1]),out=new Set(),size=index.cellSize;
+ for(let x=Math.floor((s.x-ex)/size);x<=Math.floor((s.x+ex)/size);x++)for(let z=Math.floor((s.z-ez)/size);z<=Math.floor((s.z+ez)/size);z++)
+  for(const o of index.cells.get(x+','+z)||[])out.add(o);
+ return out;
+}
+export function placementIssue(city,o,index=null){
+ if(!validObject(o))return {code:'invalid'};
+ if(city.objects.length>=MAX_OBJECTS)return {code:'full'};
  const s=shape(o);
- if(!allowedLand(o,s))return o.kind==='harbor'?'Plasser havnen på tvers av kystlinjen.':'Bygg på land';
- if(city.objects.some(b=>!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b))))return 'Her er det allerede noe';
- if(cost(o)>city.balance)return 'Ikke nok penger';
- return '';
+ if(!allowedLand(o,s))return {code:'land'};
+ if(o.kind==='airport'){const a=airportAccess(o);if(a.x<LAND.minX+5||a.x>LAND.maxX-5||a.z<LAND.minZ+5||a.z>LAND.maxZ-5)return {code:'land'}}
+ for(const b of index?candidatesForShape(index,s):city.objects)if(!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b)))return {code:'occupied',blocker:b.kind};
+ if(cost(o)>city.balance)return {code:'money',missing:cost(o)-city.balance};
+ return null;
+}
+export function checkPlacement(city,o){
+ const issue=placementIssue(city,o);
+ if(!issue)return '';
+ return {invalid:'Ugyldig plassering',full:'Byen er full i denne testversjonen',land:o?.kind==='harbor'?'Plasser havnen på tvers av kystlinjen.':'Bygg på land',occupied:'Her er det allerede noe',money:'Ikke nok penger'}[issue.code];
+}
+export function explainPlacement(city,o){
+ const issue=placementIssue(city,o);if(!issue)return '';
+ if(issue.code==='money')return 'Mangler '+Math.ceil(issue.missing).toLocaleString('nb-NO')+' kr.';
+ if(issue.code==='occupied')return (o.kind==='airport'?'Flyplassen trenger hele området. ':'')+'Det ligger '+CATALOG[issue.blocker].label.toLowerCase()+' her.';
+ if(issue.code==='land'&&o.kind==='airport')return 'Flyplassen (430 × 100 m) og innkjørselen må ligge på land.';
+ if(issue.code==='invalid'&&isLine(o?.kind))return 'Linjen må være mellom 8 og 2 000 meter.';
+ return checkPlacement(city,o);
+}
+// Search bounded, deterministic nearby candidates first. This only suggests
+// a site; the same server-side placement rule still decides the purchase.
+export function findAirportSite(city,origin,angle=0){
+ if(city.balance<CATALOG.airport.price||city.objects.length>=MAX_OBJECTS||!finite(origin?.x)||!finite(origin?.z))return null;
+ const index=createSpatialIndex(city),angles=[angle,angle+Math.PI/2,angle+Math.PI/4,angle-Math.PI/4];
+ const tryPoint=(x,z)=>{
+  for(const angle of angles){
+   const o={kind:'airport',x,z,angle},s=shape(o),ex=extent(s,[1,0]),ez=extent(s,[0,1]);
+   o.x=Math.max(LAND.minX+ex+12,Math.min(LAND.maxX-ex-12,x));o.z=Math.max(LAND.minZ+ez+12,Math.min(LAND.maxZ-ez-12,z));
+   if(!placementIssue(city,o,index))return o;
+  }
+  return null;
+ };
+ let result=tryPoint(origin.x,origin.z);if(result)return result;
+ for(const d of [60,120,200,300,440,600,850])for(let i=0;i<12;i++){
+  const a=i*Math.PI/6;result=tryPoint(origin.x+Math.cos(a)*d,origin.z+Math.sin(a)*d);if(result)return result;
+ }
+ for(let x=LAND.minX+240;x<LAND.maxX;x+=360)for(let z=LAND.minZ+240;z<LAND.maxZ;z+=360){result=tryPoint(x,z);if(result)return result}
+ return null;
+}
+export function airportAccess(o){
+ // Terminal access is connected just outside the reserved airport footprint.
+ const a=o.angle||0,c=Math.cos(a),s=Math.sin(a),lx=-34,lz=221;
+ return {x:o.x+lx*c+lz*s,z:o.z-lx*s+lz*c};
+}
+export function snapLinePoint(city,p,kind,tolerance=12){
+ if(!isLine(kind))return {...p,snapped:false};const limit=Math.max(4,Math.min(25,tolerance));
+ let best={...p,snapped:false},dist=limit;
+ const consider=(x,z)=>{const d=Math.hypot(p.x-x,p.z-z);if(d<=dist){dist=d;best={x,z,snapped:true}}};
+ for(const o of city.objects){
+  if(kind==='road'&&o.kind==='airport'){const a=airportAccess(o);consider(a.x,a.z);continue}
+  if(o.kind!==kind)continue;
+  const dx=o.x2-o.x,dz=o.z2-o.z,l2=dx*dx+dz*dz;if(!l2)continue;
+  // Prefer a true endpoint when sufficiently close; otherwise connect to
+  // the centerline at any angle (including T junctions).
+  const e1=Math.hypot(p.x-o.x,p.z-o.z),e2=Math.hypot(p.x-o.x2,p.z-o.z2);
+  if(Math.min(e1,e2)<=limit*.65){if(e1<=e2)consider(o.x,o.z);else consider(o.x2,o.z2)}
+  else{const t=Math.max(0,Math.min(1,((p.x-o.x)*dx+(p.z-o.z)*dz)/l2));consider(o.x+dx*t,o.z+dz*t)}
+ }
+ return best;
+}
+export function grantExploration(city){
+ // Local-only convenience, never handled by the authoritative server.
+ if(city.explorationGranted||!Number.isSafeInteger(city.balance+100000000))return false;
+ city.balance+=100000000;city.explorationGranted=true;return true;
 }
 export function place(city,o){
  const error=checkPlacement(city,o);if(error)return {ok:false,error};
