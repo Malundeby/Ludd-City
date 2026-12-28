@@ -348,3 +348,28 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   database write needed. The server must be deployed for the shared-city
   backend to use the same new policy. Normal costs can return by disabling
   FREE_BUILDING. Local and server tests cover zero-balance construction.
+
+## 28 Dec 2026 – photo surfaces, first graphics pass
+- Based on 4bee79d. Graphics branch graphics/photo-light-v1, browser checks on
+  work/benchmark-photo-v1. Six local JPEGs (259 kB total), loaded in parallel
+  with independent colour fallbacks. No remote requests. Only daytime uses
+  the upper-hemisphere panorama. Warm sun and sky bounce, soft painted
+  foundation shade on existing garden quads. No shadow map or postprocessing.
+- src/scenery.js uses r160 Lambert UV hooks for instanced metres and continuous
+  road projection. Keep the shader smoke assertion when upgrading Three.
+  Auto mode reuses a bounded scale for seven days. Manual quality and city
+  storage are separate. No city schema, budget, server or database changes.
+- Source chain checked in Malundeby/byggespillkloss verktoy/pakk.py and
+  verktoy/hent.py. CC0 assets only, resized with ImageMagick. grass from
+  Grass004 (plen_d), sand and grayscale asphalt grain from Ground080 (sand_d)
+  https://docs.ambientcg.com/license/ . Asphalt is a gravel approximation.
+  siding from white_planks_clean, tiles from grey_roof_tiles_02, sky from
+  kloofendal_48d_partly_cloudy_puresky via panel_d, tak_d and himmel.
+  https://polyhaven.com/license . No third-party shaders or models imported.
+- Same-day baseline CI run 52325927615, SwiftShader city 29.1 FPS, p95 66.8 ms,
+  29 calls / 24611 triangles. Flight 29.5 FPS. Compare several runs before
+  attributing differences to code. Safari 15 build target only, physical
+  iPad Air 2 and real Safari not verified.
+- Graphics 7a776ee passed 70 unit tests and peer browser (52326300791),
+  shared and WebGL smoke (52326300877). Daylight city 35.8 FPS, p95 50.1 ms,
+  37 calls / 22947 triangles, unchanged flight 37.3 FPS. Still above 40 ms.
