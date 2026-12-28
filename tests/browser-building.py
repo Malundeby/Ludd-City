@@ -3,11 +3,14 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright
+import json, uuid
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory='dist'))
 Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(server.server_port)
 def seed(page,balance,objects,elapsed=0):
-    page.evaluate("""([balance,objects,elapsed])=>localStorage.setItem('ludd-city-local-v1',JSON.stringify({schema:1,balance,day:1,elapsed,nextId:objects.length+1,objects}))""",[balance,objects,elapsed])
+    data=json.dumps({'schema':1,'balance':balance,'day':1,'elapsed':elapsed,'nextId':len(objects)+1,'objects':objects})
+    marker='fixture-'+uuid.uuid4().hex
+    page.add_init_script("if(!sessionStorage.getItem("+json.dumps(marker)+")){sessionStorage.setItem("+json.dumps(marker)+",'1');localStorage.setItem('ludd-city-local-v1',"+json.dumps(data)+")}")
     page.reload()
 def saved(page):
     return page.evaluate("JSON.parse(localStorage.getItem('ludd-city-local-v1'))")
