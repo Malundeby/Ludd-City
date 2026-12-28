@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,hitIndexed} from './city-state.js';
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
+import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater,beginAutoLanding,cancelAutoLanding} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
@@ -13,6 +14,7 @@ import {makeCabinState,cabinActions,stepCabin,useCabinToilet,useCabinSeat,cabinE
 import {aircraftCockpit,setCockpitIndicators,cockpitButtonAt,COCKPIT_EXTRAS} from './cockpit.js';
 import {aircraftModel,boatModel,trainCarModel,cabinModel,setCabinVisuals,ferryModel,carModel,carCabinModel,CAR_TYPES} from './vehicle-meshes.js';
 const $=id=>document.getElementById(id), canvas=$('world'), fmt=n=>Math.round(n).toLocaleString('nb-NO');
+$('build-id').textContent=SHORT_BUILD;
 const status=s=>{$('status').textContent=s};
 const STORAGE='ludd-city-local-v1',sound=new GameSound();
 let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],railGraph=makeRailNetwork([]),runways=[],lakes=[],harbors=[],activeBench=null,benchReport=null,shared=null,localCity=null,sharedBusy=false,sharedPolling=false,peerSession=null;
@@ -386,7 +388,7 @@ function frameWindowReset(){frames=[];statsAt=adjustAt=performance.now();accum=0
 function finishBench(){
  const b=activeBench,summary=summarize(b.frames);if(!summary){stopBench('Ingen gyldige bilder målt. Prøv igjen.');return}
  const pass=summary&&summary.averageFps>=30&&summary.p95FrameMs<=40&&summary.over50ms<=b.frames.length*.05&&b.maxCalls<=100&&b.maxTriangles<=150000;
- benchReport={version:'0.3.4',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],canvas:{width:canvas.width,height:canvas.height},...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
+ benchReport={...benchmarkMetadata(screen,canvas,devicePixelRatio),version:'0.3.4',route:'city-demo-ellipse-v1',durationSeconds:60,date:new Date().toISOString(),objects:city.objects.length,residences:200,quality:b.quality,scales:[...b.scales],...summary,maxDrawCalls:b.maxCalls,maxTriangles:b.maxTriangles,performanceTargetMet:!!pass};
  $('export-bench').hidden=false;$('metrics').textContent=(pass?'Målet nådd':'Målet ikke nådd')+' · '+summary.averageFps+' FPS · p95 '+summary.p95FrameMs+' ms';
  stopBench((pass?'Målet nådd! ':'Målet ikke nådd. ')+summary.averageFps+' FPS, p95 '+summary.p95FrameMs+' ms. Rapport i innstillinger.');
 }
