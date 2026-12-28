@@ -22,3 +22,10 @@
 #wardrobe-preview[data-hat=cap] .preview-hat:after{content:"";position:absolute;bottom:0;right:-7px;width:32px;height:4px;background:#d8a451;border-radius:4px}
 #wardrobe-preview[data-hat=beanie] .preview-hat:before{content:"";position:absolute;top:-5px;left:16px;width:9px;height:9px;background:#d8a451;border-radius:50%}
 #cockpit-extras{display:grid;grid-template-columns:1fr;gap:4px}
+
+#actionbar{display:grid;justify-items:center;gap:6px;width:max-content;max-width:calc(100% - 16px);white-space:normal}
+#placement-hint{margin:0;max-width:440px;padding:9px 12px;background:#173d42f5;border:1px solid #ffffff45;border-radius:12px;text-align:center;font-size:14px;font-weight:650}
+#placement-hint[data-error=true]{background:#723f37;color:#fff}
+.placement-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:5px}
+#navigation #line-reset{font-size:14px;padding:7px 9px;background:#f5d376;color:#173d42;font-weight:700}
+@media(max-width:680px){#placement-hint{font-size:12px;max-width:90vw;padding:7px}.placement-buttons button{font-size:13px;padding:6px 10px}}
