@@ -2,7 +2,7 @@
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
-import json
+import json, os
 from playwright.sync_api import sync_playwright
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory='dist'))
 Thread(target=server.serve_forever,daemon=True).start()
@@ -55,12 +55,24 @@ with sync_playwright() as p:
         page.locator('#export-bench').click()
     report=json.loads(info.value.path().read_text())
     assert report['durationSeconds']==60 and report['residences']==200 and report['frames']>0
+    assert report['schema']==2 and report['screen']['dpr']>0 and report['webgl']=='2'
+    if os.environ.get('GITHUB_SHA'):assert report['buildId']==os.environ['GITHUB_SHA'],report['buildId']
+    assert page.locator('#build-id').inner_text() in report['buildId'] or report['buildId'].startswith('local-')
     print('Software-rendered city benchmark:',report)
     page.locator('#demo-city').click()
     assert page.locator('#population').inner_text()=='4'
     page.goto(url+'/flytest.html')
+    assert page.locator('#fly-build-id').inner_text() in report['buildId'] or report['buildId'].startswith('local-')
     page.locator('#start').click()
     page.wait_for_function("document.querySelector('#fps').textContent !== '–'")
+    page.locator('#benchmark').click()
+    page.locator('#export').wait_for(state='visible',timeout=120000)
+    with page.expect_download() as info:
+        page.locator('#export').click()
+    flight_report=json.loads(info.value.path().read_text())
+    assert flight_report['schema']==2 and flight_report['houses']==200 and flight_report['durationSeconds']==60
+    assert flight_report['buildId']==report['buildId']
+    print('Software-rendered separate flight benchmark:',flight_report)
     assert not errors,errors
     browser.close()
 server.shutdown()
