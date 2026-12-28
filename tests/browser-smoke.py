@@ -13,7 +13,9 @@ with sync_playwright() as p:
     page.set_default_timeout(30000)
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' and ('THREE.WebGLProgram' in m.text or 'GL_INVALID' in m.text) else None)
     page.goto(url)
+    page.wait_for_function("document.querySelector('#world').dataset.photos==='6'")
     page.wait_for_function("document.querySelector('#fps').textContent !== '– FPS'")
     assert not page.locator('#fallback').is_visible()
     page.locator('[data-kind=house]').click()
@@ -40,7 +42,7 @@ with sync_playwright() as p:
     assert 'Kabin' in page.locator('#vehicle-camera').inner_text()
     page.locator('#build-mode').click()
     page.locator('#settings').click()
-    for i in range(4):page.locator('#weather').click()
+    for i in range(5):page.locator('#weather').click()
     page.locator('#shirt-color').select_option('#c65045')
     page.locator('#demo-city').click()
     assert 'Testby' in page.locator('#save-label').inner_text()

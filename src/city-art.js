@@ -33,7 +33,9 @@ export function residentialArt(o,boxes,roofs,trees,marks,facades) {
  const height=o.kind==='tower'?112:o.kind==='apartment'?28:row?9:8;
  // A small garden fits the reserved footprint; larger buildings have a plinth.
  piece(marks,0,1.024,0,c.width-.15,1,c.depth-.15,low?'#9fb781':'#b8b9ab');
+ if(low)marks[marks.length-1].surface='yard';
  piece(boxes,0,1+height/2,0,w,height,d,wall);
+ if(low)boxes[boxes.length-1].surface='siding';
  if(low){
   piece(roofs,0,1+height,0,w+1,4.7,d+1,roofColors[id%3]);
   piece(boxes,-w*.22,1+height+2.2,-d*.12,1,3.6,1,'#876451');
@@ -71,8 +73,10 @@ export function airportArt(o,boxes,marks,facades){
  const piece=localPiece(o),angle=o.angle||0;
  // Retain the original playable runway and access coordinates.
  piece(boxes,-34,1.085,202.5,10,.12,37,'#58656a');
+ boxes[boxes.length-1].surface='asphalt';
  piece(boxes,-34,1.12,186,27,.16,8,'#8a9699');
  piece(boxes,0,1.2,0,38,.35,400,'#626c70');
+ boxes[boxes.length-1].surface='asphalt';
  for(let j=-180;j<=180;j+=20)piece(marks,0,1.4,j,.6,1,9,'#f2ebcd');
  for(const end of [-1,1]){
   for(let x=-12;x<=12;x+=4)piece(marks,x,1.401,end*189,1.65,1,10,'#f3edda');
