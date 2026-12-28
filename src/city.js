@@ -1,5 +1,5 @@
 import {coastGeometry,ridges} from './landscape.js';
-import {scenery,initialScale,rememberScale} from './scenery.js';
+import {scenery,initialScale,rememberScale,detailRange} from './scenery.js';
 import * as THREE from 'three';
 import {raised,LEVEL,FREE_BUILDING,LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
@@ -405,7 +405,7 @@ function drawPeerVisuals(now){
    scene.add(model);remote={mode:pose.mode,look,model,avatar:playerAvatar,lastX:pose.x,lastZ:pose.z};peerVisuals.set(pose.id,remote);
   }
   if(remote.avatar){applyAvatarStyle(remote.avatar,look);const moved=Math.hypot(pose.x-remote.lastX,pose.z-remote.lastZ)>.002;poseAvatar(remote.avatar,now/110,moved?.48:0);remote.lastX=pose.x;remote.lastZ=pose.z;remote.look=look}
-  remote.model.position.set(pose.x,pose.y,pose.z);remote.model.rotation.set(0,pose.yaw,0);
+  remote.model.position.set(pose.x,pose.y,pose.z);remote.model.rotation.set(pose.mode==='drive'?roadPitch(cityIndex,{x:pose.x,z:pose.z,heading:pose.yaw}):0,pose.yaw,0,'YXZ');
   remote.model.visible=camera.position.distanceToSquared(remote.model.position)<850*850;
   if(remote.model.visible){visible++;visibleModes.push(pose.mode)}
  }
@@ -462,7 +462,12 @@ if(!storageOK)$('save-label').textContent='Lagring utilgjengelig';
 rebuild();showStats();view();initShared();
 function frame(now){requestAnimationFrame(frame);const raw=now-last;last=now;if(document.hidden||contextLost)return;
  if(raw>0)frames.push(raw);if(activeBench){const t=(now-activeBench.start)/1000-5;const pose=benchmarkPose(t);Object.assign(aircraft,pose,{y:90+55*Math.sin(t*Math.PI/30),started:6});accum=0}else if($('menu').hidden){accum+=Math.min(raw/1000,.15);let steps=0;while(accum>=1/60&&steps++<9){move(1/60);accum-=1/60}if(!localCity&&tickCity(city,Math.min(raw/1000,.25))){showStats();save()}}
- view();if(peerSession)drawPeerVisuals(now);for(const batch of buildGroup.children)if(batch.userData.detail)batch.visible=camera.position.y<160&&batch.boundingSphere.center.distanceTo(camera.position)<380+batch.boundingSphere.radius;updateWeather(Math.min(raw/1000,.1));sceneryView.update(weather);renderer.render(scene,camera);
+ view();if(peerSession)drawPeerVisuals(now);
+ const detail=detailRange(scale);
+ for(const batch of buildGroup.children)if(batch.userData.detail){
+  batch.visible=camera.position.y<detail.height&&batch.boundingSphere.center.distanceToSquared(camera.position)<(detail.distance+batch.boundingSphere.radius)**2;
+ }
+ updateWeather(Math.min(raw/1000,.1));sceneryView.update(weather);renderer.render(scene,camera);
  if(activeBench){const b=activeBench,elapsed=(now-b.start)/1000;
   if(elapsed>=5){const interval=Math.min(now,b.start+65000)-Math.max(now-raw,b.start+5000);if(interval>0)b.frames.push(interval);b.maxCalls=Math.max(b.maxCalls,renderer.info.render.calls);b.maxTriangles=Math.max(b.maxTriangles,renderer.info.render.triangles);b.scales.add(scale);const sec=Math.min(60,Math.floor(elapsed-5));if(sec!==b.lastSec){b.lastSec=sec;status('Måler testbyen · '+sec+'/60 sek.')}if(elapsed>=65)finishBench()}
  }

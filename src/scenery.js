@@ -89,3 +89,14 @@ export function scenery(scene,renderer,camera,canvas){
   if(dome.visible)dome.position.copy(camera.position);
  }};
 }
+
+// Preserve detail up close. Drop upper-floor/window batches first when
+// automatic resolution has already fallen on a slower device.
+const ranges=[
+ {height:78,distance:180},
+ {height:125,distance:280},
+ {height:160,distance:380}
+];
+export function detailRange(scale){
+ return ranges[scale<=.65?0:scale<1?1:2];
+}

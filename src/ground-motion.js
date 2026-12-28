@@ -21,13 +21,22 @@ export function roadHeight(index,x,z){
 }
 export function roadPitch(index,actor){
  const dx=Math.sin(actor.heading),dz=Math.cos(actor.heading);
- return clamp(Math.atan2(roadHeight(index,actor.x-dx,actor.z-dz)-roadHeight(index,actor.x+dx,actor.z+dz),2),-.125,.125);
+ const change=roadHeight(index,actor.x-dx,actor.z-dz)-roadHeight(index,actor.x+dx,actor.z+dz);
+ return Math.abs(change)>.251?0:Math.atan2(change,2);
 }
 // The sides are retaining walls, not teleporters. The fixed step is at most
 // 0.4 m of travel at 24 m/s. Allow the designed 1:8 grade plus tolerance.
 function canMove(index,actor,x,z,r){
- return !groundBlocked(index,x,z,r)&&(!index?.hasRamps||
-  Math.abs(roadHeight(index,x,z)-roadHeight(index,actor.x,actor.z))<=.015+Math.hypot(x-actor.x,z-actor.z)*.13);
+ if(groundBlocked(index,x,z,r))return false;
+ if(!index?.hasRamps)return true;
+ const y=roadHeight(index,x,z);
+ if(Math.abs(y-roadHeight(index,actor.x,actor.z))>.015+Math.hypot(x-actor.x,z-actor.z)*.13)return false;
+ // Keep the front of the vehicle outside walls before its centre hits.
+ // Probe only in the direction of motion so reversing is always possible.
+ const distance=Math.hypot(x-actor.x,z-actor.z);
+ if(distance<1e-8)return true;
+ const probe=roadHeight(index,x+(x-actor.x)*r/distance,z+(z-actor.z)*r/distance);
+ return Math.abs(probe-y)<=.015+r*.13;
 }
 function circleHits(o,x,z,r){
  const a=o.angle||0,c=Math.cos(a),s=Math.sin(a),dx=x-o.x,dz=z-o.z,lx=dx*c-dz*s,lz=dx*s+dz*c;

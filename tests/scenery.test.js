@@ -32,3 +32,11 @@ test('only low homes receive siding and foundation shadow',()=>{
   assert.equal(marks.filter(b=>b.surface==='yard').length,Number(low));
  }
 });
+import {detailRange} from '../src/scenery.js';
+test('auto and manual scale share three bounded facade ranges',()=>{
+ assert.equal(detailRange(.42),detailRange(.65));
+ assert.equal(detailRange(.75),detailRange(.9));
+ assert.equal(detailRange(1),detailRange(1.25));
+ assert.ok(detailRange(.42).height<detailRange(.75).height);
+ assert.ok(detailRange(.75).distance<detailRange(1).distance);
+});

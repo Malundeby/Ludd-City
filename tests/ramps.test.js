@@ -50,7 +50,7 @@ test('cars and pedestrians traverse both grades at 60Hz without a height jump',(
 test('retaining wall prevents driving through the side',()=>{
  const i=createSpatialIndex(town()),a={x:10,z:-5,speed:0,heading:Math.PI/2};
  for(let n=0;n<100;n++)stepGround(a,{up:true},'drive',1/60,i);
- assert.ok(a.x>5);
+ assert.ok(a.x>=7.85);
 });
 test('server stores owned heights and rejects unsupported crossing',()=>{
  const s=newSharedCity('mayor');
