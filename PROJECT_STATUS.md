@@ -305,3 +305,34 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Owner explicitly requested 100 million for exploration; local settings button "Utforsk med +100 mill." grants exactly 100,000,000 once per saved local city. Does not alter normal 1M initial money, shared treasury, database, benchmark/demo city or existing objects. User must press the button on their device.
 - Local reconstructed snapshot and updated build passed 64 Node tests. Final branch 2f9a95e passed actual Chromium car collision/reversing and browser build scenarios: exact funds revalidation, real airport purchase, blocked plot explanation and free-site suggestion, two connected segments, and one-time persisted bonus (workflow 52245782228). Four-authenticated-peer real HTTP/disposable PostgreSQL and rendered two-client integration also passed (52245782285). Earlier browser fixture seeded before reload was overwritten by old save; corrected with pre-start injection and stable stop probe. No live Neon changes.
 - Visual polish (cozy realistic building exteriors/landscape, curved road joins, elevation ramps) remains next. Physical Air 2 full benchmark still pending. Public default remains local; real host/Neon peer migration approval still required.
+
+## City scenery checkpoint – 28 Dec
+- New original deterministic residential art: Scandinavian-inspired muted
+  facade palette, trim, side windows, chimney, green plot borders and doors.
+  Apartments/skyscrapers have side windows and rooftop structures. Parks
+  have cross paths and benches. Airport retains its original functional
+  runway/access with threshold/edge paint, glass terminal, apron and tower.
+- Connected road ends/T junctions gain a rounded asphalt pad (deduplicated,
+  omitted when blocked by a house/lake/coast, crowded-cell work bounded).
+  No visible grid, geometry uses existing instanced batches plus one flat
+  circle geometry per region; windows remain distance/altitude limited.
+- 67 local tests + production build passed; art-only theoretical full-demo
+  triangle count about 32k before terrain, roads and vehicles, not a measured
+  rendered-frame count. The residential plot remains the conservative
+  collision boundary; scenery does not change movement or airport operation.
+- Real inclines/ramps are a separate engineering step, not implemented by
+  rounding flat road corners. Suggested sequence: define shared elevations
+  in an optional backward-compatible road profile, snap compatible endpoint
+  heights, bound slope and keep existing flat saves unchanged; render slope
+  and support geometry, follow the deck in fixed-step walking/driving and
+  peer snapshots, enforce placement/clearance on server, and validate
+  airport entrance/runway stays safe. Test uphill/downhill, T junctions,
+  side approaches, intersections at different heights, reload and four peers
+  before publication. Prefer performance over scene complexity.
+- GitHub Actions build, all 67 Node tests, authenticated real HTTP/WebRTC peer
+  browser tests, shared browser and full WebGL browser smoke passed for code
+  0fba096d1d664906126402357d6ce9c1d50a433e (runs 52246995412 and
+  52246995377). Software-rendered city: 42.7 FPS, p95 50 ms, 29 calls,
+  24,611 triangles; separate flight: 46.7 FPS, p95 33.4 ms, 22 calls,
+  10,703 triangles. City still fails p95 target; separate flight met the
+  software target. Neither result establishes actual iPad performance.
