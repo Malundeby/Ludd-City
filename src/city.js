@@ -4,6 +4,7 @@ import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
 import {stepGround,safeGroundSpawn,roadMarkClear} from './ground-motion.js';
+import {localPiece,roadJoins,residentialArt,airportArt} from './city-art.js';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater,beginAutoLanding,cancelAutoLanding} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
@@ -32,7 +33,7 @@ const ambient=new THREE.HemisphereLight('#e6f6ff','#7c9274',2.1);scene.add(ambie
 const sun=new THREE.DirectionalLight('#fff4d7',2.0);sun.position.set(-500,900,400);scene.add(sun);
 const mat=c=>new THREE.MeshLambertMaterial({color:c}), white=mat('#fff'), box=new THREE.BoxGeometry(1,1,1), quad=new THREE.PlaneGeometry(1,1);quad.rotateX(-Math.PI/2);
 const roofShape=new THREE.Shape();roofShape.moveTo(-.5,0);roofShape.lineTo(0,.7);roofShape.lineTo(.5,0);roofShape.closePath();
-const facadeGeo=new THREE.PlaneGeometry(1,1);
+const facadeGeo=new THREE.PlaneGeometry(1,1),joinGeo=new THREE.CircleGeometry(.5,12);joinGeo.rotateX(-Math.PI/2);
 const roofGeo=new THREE.ExtrudeGeometry(roofShape,{depth:1,bevelEnabled:false});roofGeo.translate(0,0,-.5);
 const cone=new THREE.ConeGeometry(1,1,7), sphere=new THREE.SphereGeometry(1,10,7), cylinder=new THREE.CylinderGeometry(1,1,1,12);
 const dummy=new THREE.Object3D(), ccolor=new THREE.Color();
@@ -49,36 +50,26 @@ addBatch(staticGroup,quad,fields);const nature=new THREE.Group();scene.add(natur
 function rebuildNature(){for(const child of [...nature.children]){nature.remove(child);child.dispose()}const visible=treeTrunks.map((t,i)=>hitObject(city,t.x,t.z)?-1:i).filter(i=>i>=0);addBatch(nature,box,visible.map(i=>treeTrunks[i]));addBatch(nature,cone,visible.map(i=>treeLeaves[i]))}
 // Instances are rebuilt only on a city edit; no per-building draw calls or per-frame geometry.
 function piecesFor(o,boxes,roofs,trees,marks,facades){
- const {kind,x,z,angle=0}=o,c=CATALOG[kind],a=Math.cos(angle),b=Math.sin(angle);
- const piece=(list,lx,y,lz,w,h,d,color,rot=angle)=>list.push({x:x+lx*a+lz*b,y,z:z-lx*b+lz*a,w,h,d,color,angle:rot});
+ const {kind,x,z}=o,c=CATALOG[kind],piece=localPiece(o);
  if(isLine(kind)){const len=roadLength(o),ang=Math.atan2(o.x2-x,o.z2-z),mx=(x+o.x2)/2,mz=(z+o.z2)/2;boxes.push({x:mx,y:kind==='rail'?1.07:1.085,z:mz,w:c.width,h:.12,d:len,color:kind==='rail'?'#8b8271':'#58656a',angle:ang});if(kind==='rail'){for(const side of [-1,1])boxes.push({x:mx+Math.cos(ang)*side*1.3,y:1.24,z:mz-Math.sin(ang)*side*1.3,w:.14,h:.16,d:len,color:'#4b555a',angle:ang});for(let l=2;l<len-1;l+=Math.max(3,len/85))marks.push({x:x+(o.x2-x)*l/len,y:1.16,z:z+(o.z2-z)*l/len,w:4,h:1,d:.4,color:'#685a4e',angle:ang})}else for(let l=5;l<len-3;l+=Math.max(12,len/85)){const px=x+(o.x2-x)*l/len,pz=z+(o.z2-z)*l/len;if(roadMarkClear(cityIndex,o,px,pz))marks.push({x:px,y:1.155,z:pz,w:.25,h:1,d:5,color:'#e6e3cc',angle:ang})}return}
  if(kind==='lake'){piece(boxes,0,1.035,0,c.width,.07,c.depth,'#d6c496');piece(boxes,0,1.08,0,c.width-3,.13,c.depth-3,'#4a97ac');piece(marks,0,1.152,0,c.width*.84,1,c.depth*.79,'#559fb1');return}
  if(kind==='beach'){piece(boxes,0,1.08,0,c.width,.13,c.depth,'#e4d19b');return}
  if(kind==='harbor'){piece(boxes,0,1.2,0,c.width,.6,c.depth,'#9f9278');for(const lx of [-15,15])for(const lz of [-38,-15,15,38])piece(boxes,lx,.1,lz,1.4,3,1.4,'#67655e');piece(boxes,0,4,-38,20,5,10,'#eee1c6');for(let z=-20;z<=30;z+=10)piece(marks,0,1.51,z,.55,1,4,'#e9dfbd');return}
- if(kind==='park'){piece(boxes,0,1.15,0,c.width,.28,c.depth,'#71a165');for(const lx of [-8,8])for(const lz of [-8,8]){piece(boxes,lx,3,lz,.7,4,.7,'#79563d');piece(trees,lx,6,lz,3.5,7,3.5,'#517c4e')}piece(boxes,0,1.35,0,2,.2,20,'#d8c7a0');return}
- if(kind==='airport'){piece(boxes,-34,1.085,202.5,10,.12,37,'#58656a');piece(boxes,-34,1.12,186,27,.16,8,'#8a9699');piece(boxes,0,1.2,0,38,.35,400,'#626c70');for(let j=-180;j<=180;j+=20)piece(marks,0,1.4,j,.6,1,9,'#f2ebcd');piece(boxes,-34,5,160,24,8,48,'#e8e0cb');piece(boxes,-34,10,160,26,2,50,'#54808d');return}
- const palette=['#ede0bf','#dce6de','#e2b79a','#d3dfe4','#e5d7be'];
- const wall=palette[(o.id||0)%palette.length],height=kind==='tower'?112:kind==='apartment'?28:kind==='row'?10:9;
- piece(boxes,0,1+height/2,0,c.width,height,c.depth,wall);
- if(kind==='house'||kind==='row')piece(roofs,0,1+height,0,c.width+1.5,4.5,c.depth+1.5,['#9f5d49','#737f7a','#756961'][(o.id||0)%3]);
- else piece(boxes,0,1+height+.5,0,c.width+1,1,c.depth+1,'#7b8986');
- const floors=kind==='tower'?14:kind==='apartment'?5:1;
- const columns=kind==='row'?6:kind==='house'?3:4;
- for(let f=0;f<floors;f++)for(let col=0;col<columns;col++){
-  const lx=-c.width/2+(col+.5)*c.width/columns,y=1+(f+.65)*height/floors;
-  for(const side of [-1,1])piece(facades,lx,y,side*(c.depth/2+.05),Math.min(2.6,c.width/columns*.6),Math.min(2.2,height/floors*.45),1,'#527689',angle+(side===-1?Math.PI:0));
- }
- piece(facades,0,2.7,c.depth/2+.09,2.3,3.4,1,'#725842');
+ if(kind==='park'){piece(boxes,0,1.15,0,c.width,.28,c.depth,'#71a165');for(const lx of [-8,8])for(const lz of [-8,8]){piece(boxes,lx,3,lz,.7,4,.7,'#79563d');piece(trees,lx,6,lz,3.5,7,3.5,'#517c4e')}piece(boxes,0,1.35,0,2,.2,20,'#d8c7a0');piece(boxes,0,1.36,0,20,.2,2,'#d8c7a0');for(const side of [-1,1]){piece(boxes,side*3,1.9,3,2.7,.22,.9,'#977451');piece(boxes,side*3,2.25,3.35,2.7,.7,.15,'#977451');for(const leg of [-1,1])piece(boxes,side*3+leg,1.55,3,.18,.6,.65,'#6c746b')}return}
+ if(kind==='airport'){airportArt(o,boxes,marks,facades);return}
+ residentialArt(o,boxes,roofs,trees,marks,facades);
 }
 function rebuild(){
  cityIndex=createSpatialIndex(city);tracks=city.objects.filter(o=>o.kind==='rail');railGraph=makeRailNetwork(tracks);runways=city.objects.filter(o=>o.kind==='airport');lakes=city.objects.filter(o=>o.kind==='lake');harbors=city.objects.filter(o=>o.kind==='harbor');rebuildNature();
  for(const child of [...buildGroup.children]){buildGroup.remove(child);if(child.dispose)child.dispose()}
  // Spatial batches: cull 250m cells before drawing; near/far limits remain predictable.
- const buckets=new Map();
- for(const o of city.objects){const x=isLine(o.kind)?(o.x+o.x2)/2:o.x,z=isLine(o.kind)?(o.z+o.z2)/2:o.z,k=Math.floor(x/250)+','+Math.floor(z/250);if(!buckets.has(k))buckets.set(k,[[],[],[],[],[]]);piecesFor(o,...buckets.get(k))}
- // A small city benefits from one batch per geometry; larger cities use broader regions.
- if(buckets.size<12){const union=[[],[],[],[],[]];for(const lists of buckets.values())for(let i=0;i<5;i++)lists[i].forEach(item=>union[i].push(item));[box,roofGeo,cone,quad,facadeGeo].forEach((g,i)=>addBatch(buildGroup,g,union[i]))}
- else{const broad=new Map();for(const [k,lists] of buckets){const [x,z]=k.split(',').map(Number),key=Math.floor(x/4)+','+Math.floor(z/4);if(!broad.has(key))broad.set(key,[[],[],[],[],[]]);for(let i=0;i<5;i++)lists[i].forEach(item=>broad.get(key)[i].push(item))}for(const lists of broad.values())[box,roofGeo,cone,quad,facadeGeo].forEach((g,i)=>addBatch(buildGroup,g,lists[i]))}
+ const buckets=new Map(),geometries=[box,roofGeo,cone,quad,facadeGeo,joinGeo],empty=()=>geometries.map(()=>[]);
+ const bucket=(x,z)=>{const k=Math.floor(x/250)+','+Math.floor(z/250);if(!buckets.has(k))buckets.set(k,empty());return buckets.get(k)};
+ for(const o of city.objects){const x=isLine(o.kind)?(o.x+o.x2)/2:o.x,z=isLine(o.kind)?(o.z+o.z2)/2:o.z;piecesFor(o,...bucket(x,z))}
+ for(const join of roadJoins(city,cityIndex))bucket(join.x,join.z)[5].push(join);
+ // A small city benefits from one batch per geometry; larger cities group 1km regions.
+ if(buckets.size<12){const union=empty();for(const lists of buckets.values())for(let i=0;i<geometries.length;i++)lists[i].forEach(item=>union[i].push(item));geometries.forEach((g,i)=>addBatch(buildGroup,g,union[i]))}
+ else{const broad=new Map();for(const [k,lists] of buckets){const [x,z]=k.split(',').map(Number),key=Math.floor(x/4)+','+Math.floor(z/4);if(!broad.has(key))broad.set(key,empty());for(let i=0;i<geometries.length;i++)lists[i].forEach(item=>broad.get(key)[i].push(item))}for(const lists of broad.values())geometries.forEach((g,i)=>addBatch(buildGroup,g,lists[i]))}
 }
 const previewMat=new THREE.MeshBasicMaterial({color:'#f5d376',transparent:true,opacity:.55,depthWrite:false});
 const preview=mesh(box,previewMat,0,1.25,0,1,.45,1);preview.visible=false;
