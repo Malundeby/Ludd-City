@@ -1,4 +1,4 @@
-import {CATALOG,LAND,roadLength,isLine} from './city-state.js';
+import {raised,roadSample,CATALOG,LAND,roadLength,isLine} from './city-state.js';
 const BLOCKERS=new Set(['house','apartment','row','tower','lake']);
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 export function groundRadius(mode){return mode==='drive'?2.85:.55}
@@ -9,6 +9,25 @@ function candidates(index,x,z,r=0){
   for(const o of index.cells.get(i+','+j)||[])out.add(o);
  }
  return out;
+}
+export function roadHeight(index,x,z){
+ if(!index?.hasRamps)return 0;
+ const cell=index.cells.get(Math.floor(x/index.cellSize)+','+Math.floor(z/index.cellSize))||[];
+ for(const o of cell)if(raised(o)){
+  const s=roadSample(o,x,z);
+  if(s.along>=-1e-6&&s.along<=s.length+1e-6&&Math.abs(s.side)<=5)return s.height;
+ }
+ return 0;
+}
+export function roadPitch(index,actor){
+ const dx=Math.sin(actor.heading),dz=Math.cos(actor.heading);
+ return clamp(Math.atan2(roadHeight(index,actor.x-dx,actor.z-dz)-roadHeight(index,actor.x+dx,actor.z+dz),2),-.125,.125);
+}
+// The sides are retaining walls, not teleporters. The fixed step is at most
+// 0.4 m of travel at 24 m/s. Allow the designed 1:8 grade plus tolerance.
+function canMove(index,actor,x,z,r){
+ return !groundBlocked(index,x,z,r)&&(!index?.hasRamps||
+  Math.abs(roadHeight(index,x,z)-roadHeight(index,actor.x,actor.z))<=.015+Math.hypot(x-actor.x,z-actor.z)*.13);
 }
 function circleHits(o,x,z,r){
  const a=o.angle||0,c=Math.cos(a),s=Math.sin(a),dx=x-o.x,dz=z-o.z,lx=dx*c-dz*s,lz=dx*s+dz*c;
@@ -61,15 +80,15 @@ export function stepGround(actor,keys,mode,dt,index){
  actor.heading=Math.atan2(Math.sin(actor.heading+steer*dt*(drive?1.3:2.1)),Math.cos(actor.heading+steer*dt*(drive?1.3:2.1)));
  // A short forward probe prevents the motor from repeatedly creeping
  // into a wall when the accelerator is held. Reverse/turn remain possible.
- if(drive&&f&&groundBlocked(index,actor.x-Math.sin(actor.heading)*f*.20,actor.z-Math.cos(actor.heading)*f*.20,r)){actor.speed=0;return actor}
+ if(drive&&f&&!canMove(index,actor,actor.x-Math.sin(actor.heading)*f*.20,actor.z-Math.cos(actor.heading)*f*.20,r)){actor.speed=0;return actor}
  const max=drive?(onRoad(index,actor.x,actor.z)?24:16):5,desired=f*(drive&&f<0?8:max);
  actor.speed+=(desired-actor.speed)*Math.min(1,dt*(drive?2:10));
  const nx=actor.x-Math.sin(actor.heading)*actor.speed*dt,nz=actor.z-Math.cos(actor.heading)*actor.speed*dt;
- if(!groundBlocked(index,nx,nz,r)){actor.x=nx;actor.z=nz}
+ if(canMove(index,actor,nx,nz,r)){actor.x=nx;actor.z=nz}
  else if(!drive){
   // Walking can slide along a wall without feeling stuck on its corners.
-  if(!groundBlocked(index,nx,actor.z,r))actor.x=nx;
-  if(!groundBlocked(index,actor.x,nz,r))actor.z=nz;
+  if(canMove(index,actor,nx,actor.z,r))actor.x=nx;
+  if(canMove(index,actor,actor.x,nz,r))actor.z=nz;
   actor.speed*=.3;
  }else actor.speed=0;
  return actor;

@@ -1,7 +1,7 @@
 // Original, deterministic low-poly scenery. All pieces fit existing instanced
 // geometry batches; the facade layer is hidden at high altitude/distance.
-import {CATALOG} from './city-state.js';
-import {groundBlocked,pointOnLine} from './ground-motion.js';
+import {CATALOG,profile,roadLength,LEVEL,LANDING} from './city-state.js';
+import {groundBlocked,pointOnLine,roadMarkClear} from './ground-motion.js';
 
 export function localPiece(o) {
  const {x,z,angle=0}=o,a=Math.cos(angle),b=Math.sin(angle);
@@ -17,7 +17,7 @@ export function roadJoins(city,index) {
    const cell=index.cells.get(Math.floor(x/index.cellSize)+','+Math.floor(z/index.cellSize))||[];
    if(cell.length>128)continue;
    if(cell.some(other=>other!==o&&other.kind==='road'&&pointOnLine(other,x,z))) {
-    result.set(key,{x,y:1.147,z,w:10,h:1,d:10,color:'#58656a'});
+    result.set(key,{x,y:1.147+profile(o,Math.hypot(x-o.x,z-o.z)),z,w:10,h:1,d:10,color:'#58656a'});
    }
   }
  }
@@ -96,4 +96,22 @@ export function airportArt(o,boxes,marks,facades){
  piece(boxes,34,7,-155,8,12,8,'#d6d4c6');
  piece(boxes,34,14,-155,12,3,12,'#50727e');
  piece(boxes,34,16,-155,13,1,13,'#d5d8ce');
+}
+
+// Flat landings, continuous sloped deck and a solid triangular retaining wall.
+export function rampArt(o,boxes,marks,wedges,index){
+ const length=roadLength(o),angle=Math.atan2(o.x2-o.x,o.z2-o.z);
+ const at=d=>({x:o.x+Math.sin(angle)*d,z:o.z+Math.cos(angle)*d,angle});
+ const slope=(o.h1-o.h0)/(length-2*LANDING);
+ const spans=slope?[[0,LANDING,0],[LANDING,length-LANDING,slope],[length-LANDING,length,0]]:[[0,length,0]];
+ for(const [a,b,grade] of spans){
+  const mid=(a+b)/2,y=profile(o,mid),center=at(mid);
+  boxes.push({...center,y:1.085+y,w:10,h:.12,d:(b-a)*Math.hypot(1,grade),pitch:-Math.atan(grade),surface:'asphalt',color:'#58656a'});
+  if(grade)wedges.push({...center,y:1.04+y,w:9.94,h:LEVEL,d:b-a,angle:angle+(grade<0?Math.PI:0),color:'#999487'});
+  else if(y)boxes.push({...center,y:1.04+y/2,w:9.94,h:y,d:b-a,color:'#999487'});
+ }
+ for(let d=10;d<length-9;d+=Math.max(12,length/85)){
+  const p=at(d);
+  if(roadMarkClear(index,o,p.x,p.z))marks.push({...p,y:1.16+profile(o,d),w:.25,h:1,d:5,pitch:-Math.atan(slope),color:'#e6e3cc'});
+ }
 }

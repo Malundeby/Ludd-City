@@ -32,7 +32,46 @@ function extent(s,axis){const [u,v]=axes(s);return Math.abs(u[0]*axis[0]+u[1]*ax
 function overlap(a,b){for(const v of [...axes(a),...axes(b)]){if(Math.abs((a.x-b.x)*v[0]+(a.z-b.z)*v[1])>=extent(a,v)+extent(b,v)-.1)return false}return true}
 function land(s){let x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x>=LAND.minX&&s.x+x<=LAND.maxX&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
 function allowedLand(o,s){if(o.kind!=='harbor')return land(s);const x=extent(s,[1,0]),z=extent(s,[0,1]);return s.x-x<LAND.maxX-3&&s.x+x>LAND.maxX+35&&s.x-x>LAND.maxX-85&&s.x+x<LAND.maxX+100&&s.z-z>=LAND.minZ&&s.z+z<=LAND.maxZ}
-function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
+// Metres above the original flat city. Six level metres at each end
+// keep a perpendicular connection clear of the slope.
+export const LEVEL=4, LANDING=6;
+export function raised(o){return o.kind==='road'&&!!(o.h0||o.h1)}
+export function profile(o,along){
+ const length=roadLength(o),a=o.h0||0,b=o.h1||0;
+ if(a===b)return a;
+ return a+(b-a)*Math.min(1,Math.max(0,(along-LANDING)/(length-2*LANDING)));
+}
+export function roadSample(o,x,z){
+ const l=roadLength(o),dx=(o.x2-o.x)/l,dz=(o.z2-o.z)/l;
+ const along=(x-o.x)*dx+(z-o.z)*dz,side=(x-o.x)*dz-(z-o.z)*dx;
+ return {along,side,height:profile(o,along),length:l};
+}
+function validHeights(o){
+ if(o.h0===undefined&&o.h1===undefined)return true;
+ return o.kind==='road'&&[o.h0,o.h1].every(h=>h===0||h===LEVEL)&&
+  (o.h0===o.h1||roadLength(o)>=2*LANDING+Math.abs(o.h1-o.h0)*8);
+}
+function connects(a,b){
+ if(a.kind!=='road'||b.kind!=='road')return false;
+ // Reject overlapping parallel decks, steep side entries and mid-slope crossings.
+ for(const [x,z,h,sign] of [[a.x,a.z,a.h0||0,1],[a.x2,a.z2,a.h1||0,-1]]){
+  const s=roadSample(b,x,z);
+  if(Math.abs(s.side)>.001||s.along<-.001||s.along>s.length+.001||s.height!==h)continue;
+  const dot=sign*((a.x2-a.x)*(b.x2-b.x)+(a.z2-a.z)*(b.z2-b.z))/(roadLength(a)*s.length);
+  if(s.along<.001?dot<=.15:s.along>s.length-.001?dot>=-.15:
+    (b.h0||0)===(b.h1||0)&&Math.abs(dot)<=.15)return true;
+ }
+ return false;
+}
+function rampConflict(a,b){
+ if(!raised(a)&&!raised(b))return false;
+ const sa=shape(a),sb=shape(b);
+ // Include vertical end faces. Adjacent roads may share a level landing.
+ if(raised(a))sa.d+=.3;
+ if(raised(b))sb.d+=.3;
+ return overlap(sa,sb)&&!connects(a,b)&&!connects(b,a);
+}
+function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&validHeights(o)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
 function candidatesForShape(index,s){
  const ex=extent(s,[1,0]),ez=extent(s,[0,1]),out=new Set(),size=index.cellSize;
  for(let x=Math.floor((s.x-ex)/size);x<=Math.floor((s.x+ex)/size);x++)for(let z=Math.floor((s.z-ez)/size);z<=Math.floor((s.z+ez)/size);z++)
@@ -45,20 +84,24 @@ export function placementIssue(city,o,index=null){
  const s=shape(o);
  if(!allowedLand(o,s))return {code:'land'};
  if(o.kind==='airport'){const a=airportAccess(o);if(a.x<LAND.minX+5||a.x>LAND.maxX-5||a.z<LAND.minZ+5||a.z>LAND.maxZ-5)return {code:'land'}}
- for(const b of index?candidatesForShape(index,s):city.objects)if(!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b)))return {code:'occupied',blocker:b.kind};
+ for(const b of index?candidatesForShape(index,s):city.objects){
+  if(rampConflict(o,b))return {code:'height'};
+  if(!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b)))return {code:'occupied',blocker:b.kind};
+ }
  if(!FREE_BUILDING&&cost(o)>city.balance)return {code:'money',missing:cost(o)-city.balance};
  return null;
 }
 export function checkPlacement(city,o){
  const issue=placementIssue(city,o);
  if(!issue)return '';
- return {invalid:'Ugyldig plassering',full:'Byen er full i denne testversjonen',land:o?.kind==='harbor'?'Plasser havnen på tvers av kystlinjen.':'Bygg på land',occupied:'Her er det allerede noe',money:'Ikke nok penger'}[issue.code];
+ return {height:'Koble til en vei i samme høyde ved enden av bakken.',invalid:'Ugyldig plassering',full:'Byen er full i denne testversjonen',land:o?.kind==='harbor'?'Plasser havnen på tvers av kystlinjen.':'Bygg på land',occupied:'Her er det allerede noe',money:'Ikke nok penger'}[issue.code];
 }
 export function explainPlacement(city,o){
  const issue=placementIssue(city,o);if(!issue)return '';
  if(issue.code==='money')return 'Mangler '+Math.ceil(issue.missing).toLocaleString('nb-NO')+' kr.';
  if(issue.code==='occupied')return (o.kind==='airport'?'Flyplassen trenger hele området. ':'')+'Det ligger '+CATALOG[issue.blocker].label.toLowerCase()+' her.';
  if(issue.code==='land'&&o.kind==='airport')return 'Flyplassen (430 × 100 m) og innkjørselen må ligge på land.';
+ if(issue.code==='invalid'&&raised(o)&&roadLength(o)<44)return 'Bakken trenger minst 44 meter. Trykk lenger unna.';
  if(issue.code==='invalid'&&isLine(o?.kind))return 'Linjen må være mellom 8 og 2 000 meter.';
  return checkPlacement(city,o);
 }
@@ -90,7 +133,7 @@ export function airportAccess(o){
 export function snapLinePoint(city,p,kind,tolerance=12){
  if(!isLine(kind))return {...p,snapped:false};const limit=Math.max(4,Math.min(25,tolerance));
  let best={...p,snapped:false},dist=limit;
- const consider=(x,z)=>{const d=Math.hypot(p.x-x,p.z-z);if(d<=dist){dist=d;best={x,z,snapped:true}}};
+ const consider=(x,z,h=0)=>{const d=Math.hypot(p.x-x,p.z-z);if(d<=dist){dist=d;best={x,z,snapped:true,...(h?{height:h}:{})}}};
  for(const o of city.objects){
   if(kind==='road'&&o.kind==='airport'){const a=airportAccess(o);consider(a.x,a.z);continue}
   if(o.kind!==kind)continue;
@@ -98,8 +141,8 @@ export function snapLinePoint(city,p,kind,tolerance=12){
   // Prefer a true endpoint when sufficiently close; otherwise connect to
   // the centerline at any angle (including T junctions).
   const e1=Math.hypot(p.x-o.x,p.z-o.z),e2=Math.hypot(p.x-o.x2,p.z-o.z2);
-  if(Math.min(e1,e2)<=limit*.65){if(e1<=e2)consider(o.x,o.z);else consider(o.x2,o.z2)}
-  else{const t=Math.max(0,Math.min(1,((p.x-o.x)*dx+(p.z-o.z)*dz)/l2));consider(o.x+dx*t,o.z+dz*t)}
+  if(Math.min(e1,e2)<=limit*.65){if(e1<=e2)consider(o.x,o.z,o.h0);else consider(o.x2,o.z2,o.h1)}
+  else if((o.h0||0)===(o.h1||0)){const t=Math.max(0,Math.min(1,((p.x-o.x)*dx+(p.z-o.z)*dz)/l2));consider(o.x+dx*t,o.z+dz*t,profile(o,t*Math.sqrt(l2)))}
  }
  return best;
 }
@@ -112,6 +155,7 @@ export function place(city,o){
  const error=checkPlacement(city,o);if(error)return {ok:false,error};
  const object={kind:o.kind,x:o.x,z:o.z,angle:o.angle||0,id:city.nextId++};
  if(isLine(o.kind)){object.x2=o.x2;object.z2=o.z2}
+ if(raised(o)){object.h0=o.h0;object.h1=o.h1}
  if(!FREE_BUILDING)city.balance-=cost(object);city.objects.push(object);return {ok:true,object};
 }
 export function bulldoze(city,id){const i=city.objects.findIndex(o=>o.id===id);if(i<0)return false;city.objects.splice(i,1);return true}
@@ -133,7 +177,9 @@ export function tickCity(city,seconds){
 }
 export function parseCity(raw){
  try{const c=JSON.parse(raw);if(c.schema!==1||!Number.isSafeInteger(c.balance)||c.balance<0||!Number.isSafeInteger(c.day)||c.day<1||!finite(c.elapsed)||c.elapsed<0||c.elapsed>=DAY_SECONDS||!Array.isArray(c.objects)||c.objects.length>MAX_OBJECTS||!Number.isSafeInteger(c.nextId)||c.nextId<1)return null;
- const ids=new Set();for(const o of c.objects){if(!validObject(o)||!allowedLand(o,shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}return c;
+ const ids=new Set();for(const o of c.objects){if(!validObject(o)||!allowedLand(o,shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}
+ for(const road of c.objects)if(raised(road)&&c.objects.some(b=>b!==road&&rampConflict(road,b)))return null;
+ return c;
  }catch{return null}
 }
 export function makeDemoCity(){
@@ -151,6 +197,6 @@ export function makeDemoCity(){
 
 export function createSpatialIndex(city,cellSize=250){
  const cells=new Map();for(const o of city.objects){const s=shape(o),ex=extent(s,[1,0]),ez=extent(s,[0,1]);for(let x=Math.floor((s.x-ex)/cellSize);x<=Math.floor((s.x+ex)/cellSize);x++)for(let z=Math.floor((s.z-ez)/cellSize);z<=Math.floor((s.z+ez)/cellSize);z++){const k=x+','+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(o)}}
- return {cellSize,cells};
+ return {cellSize,cells,hasRamps:city.objects.some(raised)};
 }
 export function hitIndexed(index,x,z){return hitObject({objects:index.cells.get(Math.floor(x/index.cellSize)+','+Math.floor(z/index.cellSize))||[]},x,z)}

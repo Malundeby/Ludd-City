@@ -1,11 +1,12 @@
+import {coastGeometry,ridges} from './landscape.js';
 import {scenery,initialScale,rememberScale} from './scenery.js';
 import * as THREE from 'three';
-import {FREE_BUILDING,LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
+import {raised,LEVEL,FREE_BUILDING,LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
-import {stepGround,safeGroundSpawn,roadMarkClear} from './ground-motion.js';
-import {localPiece,roadJoins,residentialArt,airportArt} from './city-art.js';
+import {roadHeight,roadPitch,stepGround,safeGroundSpawn,roadMarkClear} from './ground-motion.js';
+import {rampArt,localPiece,roadJoins,residentialArt,airportArt} from './city-art.js';
 import {GameSound} from './sound.js';
 import {makeAircraft,aircraftSwitch,stepAircraft,stepBoat,makeCityTrain,makeRailNetwork,stepTrainNetwork,sampleTrainBehind,FLIGHT_BUTTONS,runwaySpawn,makeRescueFlight,stepRescueFlight,makeWatercraft,canNavigateWater,beginAutoLanding,cancelAutoLanding} from './transport.js';
 import {SharedCityClient} from './shared-client.js';
@@ -35,6 +36,9 @@ const sceneryView=scenery(scene,renderer,camera,canvas),surfaces=sceneryView.mat
 const ambient=new THREE.HemisphereLight('#e3f2ff','#bda586',1.95);scene.add(ambient);
 const sun=new THREE.DirectionalLight('#fff0d5',2.35);sun.position.set(-500,900,400);scene.add(sun);
 const mat=c=>new THREE.MeshLambertMaterial({color:c}), white=mat('#fff'), box=new THREE.BoxGeometry(1,1,1), quad=new THREE.PlaneGeometry(1,1);quad.rotateX(-Math.PI/2);
+const wedge=box.clone(),vertices=wedge.attributes.position;
+for(let i=0;i<vertices.count;i++)if(vertices.getZ(i)<0)vertices.setY(i,-.5);
+wedge.computeVertexNormals();
 const roofShape=new THREE.Shape();roofShape.moveTo(-.5,0);roofShape.lineTo(0,.7);roofShape.lineTo(.5,0);roofShape.closePath();
 const facadeGeo=new THREE.PlaneGeometry(1,1),joinGeo=new THREE.CircleGeometry(.5,12);joinGeo.rotateX(-Math.PI/2);
 const roofGeo=new THREE.ExtrudeGeometry(roofShape,{depth:1,bevelEnabled:false});roofGeo.translate(0,0,-.5);
@@ -43,7 +47,7 @@ const dummy=new THREE.Object3D(), ccolor=new THREE.Color();
 function mesh(geo,material,x,y,z,sx,sy,sz,parent=scene){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m}
 mesh(box,mat('#438da6'),0,-3,0,4000,4,4000);
 surfaces.shore.color.set('#ded1a0');
-mesh(box,surfaces.shore,-625,-1.5,0,2630,3,3900);
+scene.add(new THREE.Mesh(coastGeometry(),surfaces.shore),ridges());
 surfaces.grass.color.set('#8cac73');
 mesh(box,surfaces.grass,-625,0,0,2550,2,3800);
 const staticGroup=new THREE.Group(),buildGroup=new THREE.Group();scene.add(staticGroup,buildGroup);
@@ -57,7 +61,7 @@ function addBatch(group,geo,items){
  for(const [key,list] of batches)instanceBatch(group,geo,list,surfaces[key]||white);
 }
 function instanceBatch(group,geo,items,material){
- const batch=new THREE.InstancedMesh(geo,material,items.length);items.forEach((a,i)=>{dummy.position.set(a.x,a.y,a.z);dummy.scale.set(a.w,a.h,a.d);dummy.rotation.set(0,a.angle||0,0);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);ccolor.set(a.color);
+ const batch=new THREE.InstancedMesh(geo,material,items.length);items.forEach((a,i)=>{dummy.position.set(a.x,a.y,a.z);dummy.scale.set(a.w,a.h,a.d);dummy.rotation.set(a.pitch||0,a.angle||0,0,'YXZ');dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);ccolor.set(a.color);
  if(material===surfaces.asphalt)ccolor.multiplyScalar(3);
  if(material===surfaces.tiles)ccolor.multiplyScalar(1.95);
  batch.setColorAt(i,ccolor);});batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();batch.userData.detail=geo===facadeGeo;group.add(batch)}
@@ -67,7 +71,8 @@ for(let i=0;i<90;i++){let x=-1800+(i*173)%2360,z=-1790+(i*317)%3500;if(Math.abs(
 addBatch(staticGroup,quad,fields);const nature=new THREE.Group();scene.add(nature);
 function rebuildNature(){for(const child of [...nature.children]){nature.remove(child);child.dispose()}const visible=treeTrunks.map((t,i)=>hitObject(city,t.x,t.z)?-1:i).filter(i=>i>=0);addBatch(nature,box,visible.map(i=>treeTrunks[i]));addBatch(nature,cone,visible.map(i=>treeLeaves[i]))}
 // Instances are rebuilt only on a city edit; no per-building draw calls or per-frame geometry.
-function piecesFor(o,boxes,roofs,trees,marks,facades){
+function piecesFor(o,boxes,roofs,trees,marks,facades,joins,wedges){
+ if(raised(o)){rampArt(o,boxes,marks,wedges,cityIndex);return}
  const {kind,x,z}=o,c=CATALOG[kind],piece=localPiece(o);
  if(isLine(kind)){const len=roadLength(o),ang=Math.atan2(o.x2-x,o.z2-z),mx=(x+o.x2)/2,mz=(z+o.z2)/2;boxes.push({surface:kind==='road'?'asphalt':null,x:mx,y:kind==='rail'?1.07:1.085,z:mz,w:c.width,h:.12,d:len,color:kind==='rail'?'#8b8271':'#58656a',angle:ang});if(kind==='rail'){for(const side of [-1,1])boxes.push({surface:kind==='road'?'asphalt':null,x:mx+Math.cos(ang)*side*1.3,y:1.24,z:mz-Math.sin(ang)*side*1.3,w:.14,h:.16,d:len,color:'#4b555a',angle:ang});for(let l=2;l<len-1;l+=Math.max(3,len/85))marks.push({x:x+(o.x2-x)*l/len,y:1.16,z:z+(o.z2-z)*l/len,w:4,h:1,d:.4,color:'#685a4e',angle:ang})}else for(let l=5;l<len-3;l+=Math.max(12,len/85)){const px=x+(o.x2-x)*l/len,pz=z+(o.z2-z)*l/len;if(roadMarkClear(cityIndex,o,px,pz))marks.push({x:px,y:1.155,z:pz,w:.25,h:1,d:5,color:'#e6e3cc',angle:ang})}return}
  if(kind==='lake'){piece(boxes,0,1.035,0,c.width,.07,c.depth,'#d6c496');piece(boxes,0,1.08,0,c.width-3,.13,c.depth-3,'#4a97ac');piece(marks,0,1.152,0,c.width*.84,1,c.depth*.79,'#559fb1');return}
@@ -81,7 +86,7 @@ function rebuild(){
  cityIndex=createSpatialIndex(city);tracks=city.objects.filter(o=>o.kind==='rail');railGraph=makeRailNetwork(tracks);runways=city.objects.filter(o=>o.kind==='airport');lakes=city.objects.filter(o=>o.kind==='lake');harbors=city.objects.filter(o=>o.kind==='harbor');rebuildNature();
  for(const child of [...buildGroup.children]){buildGroup.remove(child);if(child.dispose)child.dispose()}
  // Spatial batches: cull 250m cells before drawing; near/far limits remain predictable.
- const buckets=new Map(),geometries=[box,roofGeo,cone,quad,facadeGeo,joinGeo],empty=()=>geometries.map(()=>[]);
+ const buckets=new Map(),geometries=[box,roofGeo,cone,quad,facadeGeo,joinGeo,wedge],empty=()=>geometries.map(()=>[]);
  const bucket=(x,z)=>{const k=Math.floor(x/250)+','+Math.floor(z/250);if(!buckets.has(k))buckets.set(k,empty());return buckets.get(k)};
  for(const o of city.objects){const x=isLine(o.kind)?(o.x+o.x2)/2:o.x,z=isLine(o.kind)?(o.z+o.z2)/2:o.z;piecesFor(o,...bucket(x,z))}
  for(const join of roadJoins(city,cityIndex))bucket(join.x,join.z)[5].push(join);
@@ -129,6 +134,8 @@ const canBoatNavigate=(x,z)=>canNavigateWater(boatState,x,z,lakes,harbors);
 const movingVehicle=()=>airMode()||waterMode()||mode==='train';
 function damagedPlane(kind){if(!damagedPlanes.has(kind)){const m=aircraftModel(kind==='jet','damaged');scene.add(m);damagedPlanes.set(kind,m)}return damagedPlanes.get(kind)}
 function view(){
+ const driving=mode==='drive',base=1+((driving||mode==='walk')?roadHeight(cityIndex,actor.x,actor.z):0);
+ const tilt=driving?roadPitch(cityIndex,actor):0;
  const crashed=!!(airMode()&&aircraft?.crashed);if(flightCockpit)flightCockpit.root.visible=false;
  for(const m of damagedPlanes.values())m.visible=false;if(rescueModel)rescueModel.visible=false;
  if(airMode()&&aircraft){const m=crashed?damagedPlane(mode):mode==='jet'?jetPlane:passengerPlane;if(crashed)m.visible=true;m.position.set(aircraft.x,aircraft.y,aircraft.z);vehicleEuler.set(aircraft.pitch,aircraft.yaw,aircraft.roll);m.rotation.copy(vehicleEuler);
@@ -137,16 +144,16 @@ function view(){
  }else if(waterMode()&&boatState){const b=mode==='ferry'?ferry:boat;const waterY=boatState.y??-.6;b.position.set(boatState.x,waterY,boatState.z);b.rotation.y=boatState.yaw;target.set(boatState.x,waterY+2.6,boatState.z);offset.set(vehicleCamera===2?20:0,vehicleCamera===1?2:9,vehicleCamera===1?-3:mode==='ferry'?40:22).applyAxisAngle(new THREE.Vector3(0,1,0),boatState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(boatState.x-Math.sin(boatState.yaw)*100,waterY+1.6,boatState.z-Math.cos(boatState.yaw)*100):target)}
  else if(mode==='train'&&trainState){train.position.set(trainState.x,1,trainState.z);train.rotation.y=trainState.yaw;target.set(trainState.x,3,trainState.z);offset.set(vehicleCamera===2?24:0,vehicleCamera===1?1:12,vehicleCamera===1?-4:35).applyAxisAngle(new THREE.Vector3(0,1,0),trainState.yaw+orbit);camera.position.copy(target).add(offset);camera.lookAt(vehicleCamera===1?new THREE.Vector3(trainState.x-Math.sin(trainState.yaw)*100,3,trainState.z-Math.cos(trainState.yaw)*100):target)}
  else if(mode==='build'){offset.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance);camera.position.copy(aim).add(offset);camera.lookAt(aim)}
- else{let d=mode==='walk'?12:15;target.set(actor.x,mode==='walk'?2.5:2,actor.z);if(mode==='drive'&&vehicleCamera===1){offset.set(-.36,1.42,.05).applyAxisAngle(new THREE.Vector3(0,1,0),actor.heading);camera.position.set(actor.x,1,actor.z).add(offset);camera.lookAt(camera.position.x-Math.sin(actor.heading+orbit)*60,camera.position.y+(lookPitch-.16)*12,camera.position.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
+ else{let d=mode==='walk'?12:15;target.set(actor.x,base+(mode==='walk'?1.5:1),actor.z);if(mode==='drive'&&vehicleCamera===1){offset.set(-.36,1.42,.05).applyAxisAngle(new THREE.Vector3(0,1,0),actor.heading);camera.position.set(actor.x,base,actor.z).add(offset);camera.lookAt(camera.position.x-Math.sin(actor.heading+orbit)*60,camera.position.y+Math.tan(tilt)*60*Math.cos(orbit)+(lookPitch-.16)*12,camera.position.z-Math.cos(actor.heading+orbit)*60)}else{const a=actor.heading+orbit+(mode==='drive'&&vehicleCamera===2?Math.PI/2:0);offset.set(Math.sin(a)*d,5+lookPitch*15,Math.cos(a)*d);camera.position.copy(target).add(offset);camera.lookAt(target)}}
  let coachCount=0;for(let i=0;i<trainCars.length;i++){const car=trainCars[i],distance=12*(i+1),pose=mode==='train'&&vehicleCamera!==1&&trainState?sampleTrainBehind(trainState,railGraph,distance):null;
   car.visible=!!pose&&!!sampleTrainBehind(trainState,railGraph,distance+5.5);if(car.visible){car.position.set(pose.x,1,pose.z);car.rotation.set(0,pose.yaw,0);coachCount++}}
  if(coachCount!==lastCoachCount){lastCoachCount=coachCount;canvas.dataset.trainCoaches=String(coachCount)}
- const insideCar=mode==='drive'&&vehicleCamera===1;if(insideCar&&!carCabin){carCabin=carCabinModel();scene.add(carCabin)}if(carCabin){carCabin.visible=insideCar;if(insideCar){carCabin.position.set(actor.x,1,actor.z);carCabin.rotation.y=actor.heading}}const interior=String(insideCar);if(canvas.dataset.carInterior!==interior)canvas.dataset.carInterior=interior;
- avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=!crashed&&mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=!crashed&&mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,1,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,1,actor.z);car.rotation.y=actor.heading;
+ const insideCar=mode==='drive'&&vehicleCamera===1;if(insideCar&&!carCabin){carCabin=carCabinModel();scene.add(carCabin)}if(carCabin){carCabin.visible=insideCar;if(insideCar){carCabin.position.set(actor.x,base,actor.z);carCabin.rotation.set(tilt,actor.heading,0,'YXZ')}}const interior=String(insideCar);if(canvas.dataset.carInterior!==interior)canvas.dataset.carInterior=interior;
+ avatar.visible=mode==='walk';car.visible=mode==='drive'&&vehicleCamera!==1;cabin.visible=mode==='plane'&&vehicleCamera===3;passengerPlane.visible=!crashed&&mode==='plane'&&vehicleCamera!==1&&vehicleCamera!==3;jetPlane.visible=!crashed&&mode==='jet'&&vehicleCamera!==1;boat.visible=mode==='boat'&&vehicleCamera!==1;ferry.visible=mode==='ferry'&&vehicleCamera!==1;train.visible=mode==='train'&&vehicleCamera!==1;avatar.position.set(actor.x,base,actor.z);avatar.rotation.y=actor.heading;car.position.set(actor.x,base,actor.z);car.rotation.set(tilt,actor.heading,0,'YXZ');
 }
 function floorAt(e){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);return ray.ray.intersectPlane(ground,point)?{x:point.x,z:point.z}:null}
 function clearPending(){pending=null;roadStart=null;preview.visible=roadDot.visible=airportGhost.visible=false;$('actionbar').hidden=true;$('line-reset').hidden=true}
-function beginLine(p){roadStart={x:p.x,z:p.z};roadDot.position.set(p.x,1.35,p.z);roadDot.visible=true;$('line-reset').hidden=selected!=='road';status(p.snapped?'Koblet til! Trykk neste punkt.':'Trykk der linjen skal slutte.')}
+function beginLine(p){roadStart={x:p.x,z:p.z,h0:p.height||0};roadDot.position.set(p.x,1.35+roadStart.h0,p.z);roadDot.visible=true;$('line-reset').hidden=selected!=='road';status(p.snapped?'Koblet til! Trykk neste punkt.':'Trykk der linjen skal slutte.')}
 function airportZoom(){distance=Math.max(distance,canvas.clientWidth<canvas.clientHeight?850:640)}
 function select(kind){
  clearPending();selected=kind;angle=kind==='harbor'?Math.PI/2:0;
@@ -156,12 +163,21 @@ function select(kind){
 }
 function updatePreview(){
  if(!pending)return;const err=checkPlacement(city,pending),c=CATALOG[pending.kind],isRoad=isLine(pending.kind),airport=pending.kind==='airport';
+ $('grade').hidden=pending.kind!=='road';
+ $('grade').textContent=pending.h1?'↓ Ned':'↑ Opp';
  preview.visible=true;preview.position.set(isRoad?(pending.x+pending.x2)/2:pending.x,1.25,isRoad?(pending.z+pending.z2)/2:pending.z);
  preview.scale.set(c.width,.45,isRoad?Math.max(1,roadLength(pending)):c.depth);preview.rotation.y=isRoad?Math.atan2(pending.x2-pending.x,pending.z2-pending.z):pending.angle;
+ preview.rotation.order='YXZ';
+ preview.rotation.x=0;
+ if(raised(pending)){
+  preview.position.y+=(pending.h0+pending.h1)/2;
+  preview.rotation.x=-Math.atan2(pending.h1-pending.h0,roadLength(pending));
+  preview.scale.z=Math.hypot(roadLength(pending),pending.h1-pending.h0);
+ }
  airportGhost.visible=airport;if(airport){airportGhost.position.set(pending.x,1.25,pending.z);airportGhost.rotation.y=pending.angle}
  previewMat.color.set(err?'#e76d53':airport?'#67c59b':'#f5d376');
  $('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent=FREE_BUILDING?'Bygg · Gratis':'Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('find-airport').hidden=!airport;$('line-reset').hidden=true;$('actionbar').hidden=false;
- const hint=err?explainPlacement(city,pending):airport?'Flyplassen passer! Innkjørselen er ved terminalen.':'Klar til å bygge.';
+ const hint=err?explainPlacement(city,pending):raised(pending)?(pending.h0===pending.h1?'Høy vei':pending.h1?'Bakke opp':'Bakke ned'):airport?'Flyplassen passer! Innkjørselen er ved terminalen.':'Klar til å bygge.';
  $('placement-hint').textContent=hint;$('placement-hint').dataset.error=String(!!err);status(err?hint:airport?'Flyplass · 430 × 100 m':'Ser det riktig ut? Trykk Bygg.');
 }
 $('find-airport').onclick=()=>{
@@ -174,14 +190,19 @@ $('find-airport').onclick=()=>{
 $('line-reset').onclick=()=>{clearPending();status('Trykk der den nye veien skal begynne.')};
 function finishPlacement(o){
  clearPending();
- if(selected==='road'&&o?.kind==='road'){beginLine({x:o.x2,z:o.z2,snapped:true});status('Veien er bygget! Trykk neste punkt, eller Ny vei.')}
+ if(selected==='road'&&o?.kind==='road'){beginLine({x:o.x2,z:o.z2,height:o.h1,snapped:true});status('Veien er bygget! Trykk neste punkt, eller Ny vei.')}
  else status(isLine(selected)?'Bygget! Velg nytt startpunkt.':'Bygget! Trykk et nytt sted.');
 }
 function tap(e){
  if(airMode()&&vehicleCamera===1&&flightCockpit?.root.visible&&!activeBench){const rect=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const index=cockpitButtonAt(ray,flightCockpit);if(index!==null){if(index<6)activateFlightSwitch(index);else toggleCockpitExtra(index-6)}return}
  if(mode!=='build'||!selected||activeBench)return;if(localCity&&(!shared?.token||sharedBusy||shared.pending)){status('Åpne Innstillinger for å koble til eller prøve forrige handling igjen.');return}const p=floorAt(e);if(!p)return;
  if(selected==='bulldoze'){const o=hitObject(city,p.x,p.z);if(localCity&&o&&!mayDemolish(shared.snapshot,shared.playerId,o)){status('Du kan bare rive det du har bygget selv.');return}if(o&&confirm('Rive '+CATALOG[o.kind].label.toLowerCase()+'?')){if(localCity){void sharedCommand('demolish',{id:o.id});return}bulldoze(city,o.id);rebuild();save();showStats();status('Revet.')}else if(!o)status('Det er ingenting her å rive.');return}
- if(isLine(selected)){const q=snapLinePoint(city,p,selected,Math.max(8,distance*.035));if(!roadStart){clearPending();beginLine(q);return}pending={kind:selected,...roadStart,x2:q.x,z2:q.z,angle:0};}
+ if(isLine(selected)){const q=snapLinePoint(city,p,selected,Math.max(8,distance*.035));if(!roadStart){clearPending();beginLine(q);return}pending={kind:selected,x:roadStart.x,z:roadStart.z,x2:q.x,z2:q.z,angle:0};
+ if(selected==='road'){
+  pending.h0=roadStart.h0;
+  pending.h1=q.snapped?(q.height||0):pending.h0;
+  $('grade').disabled=q.snapped;
+ }}
  else pending={kind:selected,...p,angle};
  updatePreview();
 }
@@ -195,6 +216,7 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.
 for(const el of document.querySelectorAll('[data-kind]'))el.onclick=()=>select(el.dataset.kind);
 $('confirm').onclick=()=>{if(!pending)return;if(localCity){void sharedCommand('build',{object:{...pending}});return}const result=place(city,pending);if(!result.ok){updatePreview();return}rebuild();save();showStats();sound.ping();finishPlacement(result.object)};
 $('cancel').onclick=()=>{clearPending();selected=null;document.querySelectorAll('[data-kind]').forEach(e=>e.classList.remove('selected'));status('Velg noe å bygge.')};
+$('grade').onclick=()=>{if(pending?.kind==='road'){pending.h1=pending.h1?0:LEVEL;updatePreview()}};
 $('rotate').onclick=()=>{angle+=Math.PI/4;pending.angle=angle;updatePreview()};
 $('orbit-camera').onclick=()=>{yaw+=Math.PI/4};
 $('zoom-in').onclick=()=>{distance=Math.max(42,distance*.75)};
@@ -360,7 +382,7 @@ function localPeerPose(){
  if(airMode()&&aircraft)return {mode,x:aircraft.x,y:aircraft.y,z:aircraft.z,yaw:aircraft.yaw};
  if(waterMode()&&boatState)return {mode,x:boatState.x,y:boatState.y??-.6,z:boatState.z,yaw:boatState.yaw};
  if(mode==='train'&&trainState)return {mode,x:trainState.x,y:1,z:trainState.z,yaw:trainState.yaw};
- return {mode:mode==='drive'?'drive':'walk',x:actor.x,y:1,z:actor.z,yaw:actor.heading,look:mode==='drive'?CAR_TYPES.indexOf(carKind):avatarLook};
+ return {mode:mode==='drive'?'drive':'walk',x:actor.x,y:1+roadHeight(cityIndex,actor.x,actor.z),z:actor.z,yaw:actor.heading,look:mode==='drive'?CAR_TYPES.indexOf(carKind):avatarLook};
 }
 function removePeerVisual(p){scene.remove(p.model);if(p.avatar)disposeAvatar(p.avatar)}
 function clearPeerVisuals(){

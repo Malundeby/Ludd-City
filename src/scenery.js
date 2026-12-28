@@ -54,7 +54,7 @@ export function scenery(scene,renderer,camera,canvas){
  }
  materials.yard.map=yardMap();
  for(const name of ['asphalt','tiles','siding'])project(materials[name],name);
- const dome=new THREE.Mesh(new THREE.SphereGeometry(1500,40,12,0,2*Math.PI,0,Math.PI/2),
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(1870,40,12,0,2*Math.PI,0,Math.PI/2),
   new THREE.MeshBasicMaterial({side:THREE.BackSide,depthWrite:false,fog:false}));
  dome.visible=false;
  dome.renderOrder=100;
@@ -69,7 +69,7 @@ export function scenery(scene,renderer,camera,canvas){
   if(key==='grass')map.repeat.set(2550/14,3800/14);
   if(key==='sand'){
    const coast=map.clone();
-   coast.repeat.set(2630/12,3900/12);
+   coast.repeat.set(1,1);
    materials.shore.map=coast;
    materials.shore.needsUpdate=true;
    map.repeat.set(7,7);
