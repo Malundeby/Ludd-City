@@ -1,7 +1,7 @@
 name: Browser smoke
 on:
   push:
-    branches: [main]
+    branches: [main, 'work/benchmark-*']
   workflow_dispatch:
 permissions:
   contents: read
