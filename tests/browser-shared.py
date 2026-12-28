@@ -30,7 +30,7 @@ def dispatch(path, auth, data):
     cmd=data['command'];assert cmd['revision']==state['revision']
     if cmd['type']=='build':
         city['objects'].append(dict(cmd['object'],id=city['nextId'],ownerId='mayor'))
-        city['nextId']+=1;city['balance']-=100000
+        city['nextId']+=1
     elif cmd['type']=='pay':
         assert cmd['memberId']=='member';city['balance']-=cmd['amount'];state['members'][1]['wallet']+=cmd['amount']
     else: raise AssertionError(cmd)
@@ -103,11 +103,12 @@ with sync_playwright() as p:
     assert requests[0]==requests[1] and len(city['objects'])==1
     assert page.locator('#population').inner_text()=='4'
     page.locator('#shared-recipient').select_option('member');page.locator('#shared-amount').fill('25000');page.locator('#shared-pay button').click()
-    page.wait_for_function("document.querySelector('#money').textContent.replace(/\\D/g,'')==='875000'")
+    page.wait_for_function("document.querySelector('#economy').textContent.replace(/\\D/g,'').endsWith('975000')")
+    assert '∞' in page.locator('#money').inner_text()
     assert state['members'][1]['wallet']==25000
     # A second device's action is propagated by snapshot polling, not client-side mutation.
     city['objects'].append({'kind':'house','id':2,'ownerId':'member','x':-800,'z':100,'angle':0})
-    city['nextId']=3;city['balance']-=100000;state['revision']+=1
+    city['nextId']=3;state['revision']+=1
     page.wait_for_function("document.querySelector('#population').textContent==='8'",timeout=20000)
     page.locator('#shared-leave').click()
     page.wait_for_function("document.querySelector('#save-label').textContent.includes('Lagret')")

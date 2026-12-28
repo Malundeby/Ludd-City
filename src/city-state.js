@@ -13,6 +13,9 @@ export const CATALOG=Object.freeze({
  beach:{label:'Strand',price:25000,width:45,depth:65,people:0},
  harbor:{label:'Båthavn',price:250000,width:36,depth:90,people:0}
 });
+// Owner-requested sandbox/testing mode. Preserve finite saved balances and
+// nominal prices so normal economy can be restored without a migration.
+export const FREE_BUILDING=true;
 export const DAY_SECONDS=90, MAX_OBJECTS=1500;
 export function newCity(){return {schema:1,balance:1000000,day:1,elapsed:0,objects:[],nextId:1}}
 const finite=Number.isFinite;
@@ -43,7 +46,7 @@ export function placementIssue(city,o,index=null){
  if(!allowedLand(o,s))return {code:'land'};
  if(o.kind==='airport'){const a=airportAccess(o);if(a.x<LAND.minX+5||a.x>LAND.maxX-5||a.z<LAND.minZ+5||a.z>LAND.maxZ-5)return {code:'land'}}
  for(const b of index?candidatesForShape(index,s):city.objects)if(!(isLine(o.kind)&&isLine(b.kind))&&overlap(s,shape(b)))return {code:'occupied',blocker:b.kind};
- if(cost(o)>city.balance)return {code:'money',missing:cost(o)-city.balance};
+ if(!FREE_BUILDING&&cost(o)>city.balance)return {code:'money',missing:cost(o)-city.balance};
  return null;
 }
 export function checkPlacement(city,o){
@@ -62,7 +65,7 @@ export function explainPlacement(city,o){
 // Search bounded, deterministic nearby candidates first. This only suggests
 // a site; the same server-side placement rule still decides the purchase.
 export function findAirportSite(city,origin,angle=0){
- if(city.balance<CATALOG.airport.price||city.objects.length>=MAX_OBJECTS||!finite(origin?.x)||!finite(origin?.z))return null;
+ if((!FREE_BUILDING&&city.balance<CATALOG.airport.price)||city.objects.length>=MAX_OBJECTS||!finite(origin?.x)||!finite(origin?.z))return null;
  const index=createSpatialIndex(city),angles=[angle,angle+Math.PI/2,angle+Math.PI/4,angle-Math.PI/4];
  const tryPoint=(x,z)=>{
   for(const angle of angles){
@@ -109,7 +112,7 @@ export function place(city,o){
  const error=checkPlacement(city,o);if(error)return {ok:false,error};
  const object={kind:o.kind,x:o.x,z:o.z,angle:o.angle||0,id:city.nextId++};
  if(isLine(o.kind)){object.x2=o.x2;object.z2=o.z2}
- city.balance-=cost(object);city.objects.push(object);return {ok:true,object};
+ if(!FREE_BUILDING)city.balance-=cost(object);city.objects.push(object);return {ok:true,object};
 }
 export function bulldoze(city,id){const i=city.objects.findIndex(o=>o.id===id);if(i<0)return false;city.objects.splice(i,1);return true}
 export function hitObject(city,x,z){

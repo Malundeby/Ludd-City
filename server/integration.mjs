@@ -35,12 +35,12 @@ try{
  assert.equal(results.filter(r=>r.status===200).length,1);assert.equal(results.filter(r=>r.status===409).length,1);
  const winner=results[0].status===200?0:1,token=winner===0?mayorToken:memberToken,request=winner===0?req1:req2;
  const replay=await call('command',request,token);assert.equal(replay.status,200);assert.equal(replay.data.duplicate,true);
- const after=await call('snapshot',undefined,memberToken);assert.equal(after.data.state.city.balance,900000);assert.equal(after.data.state.city.objects.length,1);
+ const after=await call('snapshot',undefined,memberToken);assert.equal(after.data.state.city.balance,1000000);assert.equal(after.data.state.city.objects.length,1);
  assert.equal(after.data.state.city.objects[0].ownerId,winner===0?mayor.id:member.id);
  // A member may never determine city treasury through a salary command.
  const pay={requestId:randomUUID(),command:{type:'pay',revision:after.data.state.revision,memberId:member.id,amount:25000}};
  assert.equal((await call('command',pay,memberToken)).status,400);
- const paid=await call('command',pay,mayorToken);assert.equal(paid.status,200);assert.equal(paid.data.state.city.balance,875000);
+ const paid=await call('command',pay,mayorToken);assert.equal(paid.status,200);assert.equal(paid.data.state.city.balance,975000);
  const demo={requestId:randomUUID(),command:{type:'demolish',revision:paid.data.state.revision,id:after.data.state.city.objects[0].id}};
  assert.equal((await call('command',demo,mayorToken)).status,200);
  assert.equal((await call('snapshot',undefined)).status,401);

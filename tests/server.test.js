@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {newSharedCity,applyCommand,admitMember,advanceSharedDay} from '../server/commands.js';
 import {hashCode,verifyCode,newSessionToken,tokenDigest} from '../server/auth.js';
 const build=(s,x=0)=>({revision:s.revision,type:'build',object:{kind:'house',angle:0,x,z:0,ownerId:'fake'}});
-test('members can build with the city balance but cannot forge ownership',()=>{
+test('all members can build for free with zero balance but cannot forge ownership',()=>{
  let s=admitMember(newSharedCity('mayor'),'member').state;
+ s.city.balance=0;
  s=applyCommand(s,'member',build(s)).state;
- assert.equal(s.city.balance,900000);assert.equal(s.city.objects[0].ownerId,'member');
+ assert.equal(s.city.balance,0);assert.equal(s.city.objects[0].ownerId,'member');
  assert.equal(applyCommand(s,'stranger',build(s,50)).code,'NOT_MEMBER');
  assert.equal(applyCommand(s,'member',build({...s,revision:0},50)).code,'STALE_REVISION');
+ for(const id of ['third','fourth'])s=admitMember(s,id).state;
+ for(const [i,id] of ['mayor','third','fourth'].entries()){const result=applyCommand(s,id,{revision:s.revision,type:'build',object:{kind:'tower',x:100+i*80,z:0,angle:0}});assert.ok(result.ok);s=result.state;}
+ assert.equal(s.city.balance,0);assert.equal(s.city.objects.length,4);
 });
 test('mayor can remove all objects, members only their own',()=>{
  let s=admitMember(newSharedCity('mayor'),'member').state;

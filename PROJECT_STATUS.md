@@ -336,3 +336,15 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   24,611 triangles; separate flight: 46.7 FPS, p95 33.4 ms, 22 calls,
   10,703 triangles. City still fails p95 target; separate flight met the
   software target. Neither result establishes actual iPad performance.
+
+## Free building for all – owner request
+- Temporary sandbox/test policy: FREE_BUILDING is enabled in the shared
+  city-state rules used by both browser and authoritative server. Every
+  authorized player can build all catalog objects for free even with zero
+  money. The UI shows an unlimited building budget (∞ kr) and free placement;
+  the prior one-time exploration bonus is hidden while this policy is on.
+- Existing finite saved balances, ownership, placement rules, object limits,
+  wages, income and role checks are unchanged; no data migration or live
+  database write needed. The server must be deployed for the shared-city
+  backend to use the same new policy. Normal costs can return by disabling
+  FREE_BUILDING. Local and server tests cover zero-balance construction.

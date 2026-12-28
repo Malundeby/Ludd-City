@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
+import {FREE_BUILDING,LAND,CATALOG,newCity,parseCity,checkPlacement,place,bulldoze,hitObject,cityStats,tickCity,cost,roadLength,isLine,makeDemoCity,createSpatialIndex,explainPlacement,findAirportSite,snapLinePoint,grantExploration} from './city-state.js';
 import {adaptScale,summarize,benchmarkPose} from './flight.js';
 import './city.css';
 import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
@@ -23,7 +23,8 @@ let city=newCity(),storageOK=true,originalCity=null,cityIndex=null,tracks=[],rai
 const peerVisuals=new Map();
 try{const raw=localStorage.getItem(STORAGE);if(raw){const parsed=parseCity(raw);if(parsed)city=parsed;else storageOK=false;}}catch{storageOK=false}
 function save(){if(originalCity||localCity)return;try{if(!storageOK)return;localStorage.setItem(STORAGE,JSON.stringify(city));$('save-label').textContent='Lagret på enheten'}catch{$('save-label').textContent='Kun i denne økten';storageOK=false}}
-function showStats(){const s=cityStats(city);$('explore-grant').hidden=!!(localCity||originalCity||city.explorationGranted||!storageOK);$('money').textContent=fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent='Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.';if(pending&&mode==='build')updatePreview()}
+if(FREE_BUILDING){document.querySelectorAll('[data-kind] small').forEach(el=>el.textContent='Gratis');$('money').parentElement.firstElementChild.textContent='BYGGEKASSE';}
+function showStats(){const s=cityStats(city);$('explore-grant').hidden=!!(FREE_BUILDING||localCity||originalCity||city.explorationGranted||!storageOK);$('money').textContent=FREE_BUILDING?'∞ kr':fmt(city.balance)+' kr';$('population').textContent=fmt(s.population);$('day').textContent=city.day;$('economy').textContent=FREE_BUILDING?'Fri bygging for alle · Fornøyde: '+s.happiness+' % · Lønnskasse: '+fmt(city.balance)+' kr.':'Fornøyde: '+s.happiness+' % · Neste dag: +'+fmt(s.income)+' kr. Foreløpig økonomi.';if(pending&&mode==='build')updatePreview()}
 let renderer;
 try{const context=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true,stencil:false,powerPreference:'high-performance'});if(!context)throw Error('WebGL 2 mangler');renderer=new THREE.WebGLRenderer({canvas,context,antialias:false,alpha:false});}catch(e){status('3D kunne ikke starte: '+e.message);$('fallback').hidden=false;throw e}
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -142,13 +143,13 @@ function updatePreview(){
  preview.scale.set(c.width,.45,isRoad?Math.max(1,roadLength(pending)):c.depth);preview.rotation.y=isRoad?Math.atan2(pending.x2-pending.x,pending.z2-pending.z):pending.angle;
  airportGhost.visible=airport;if(airport){airportGhost.position.set(pending.x,1.25,pending.z);airportGhost.rotation.y=pending.angle}
  previewMat.color.set(err?'#e76d53':airport?'#67c59b':'#f5d376');
- $('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent='Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('find-airport').hidden=!airport;$('line-reset').hidden=true;$('actionbar').hidden=false;
+ $('confirm').disabled=!!err||!!(localCity&&(!shared?.token||sharedBusy||shared.pending));$('confirm').textContent=FREE_BUILDING?'Bygg · Gratis':'Bygg · '+fmt(cost(pending))+' kr';$('rotate').hidden=isRoad;$('find-airport').hidden=!airport;$('line-reset').hidden=true;$('actionbar').hidden=false;
  const hint=err?explainPlacement(city,pending):airport?'Flyplassen passer! Innkjørselen er ved terminalen.':'Klar til å bygge.';
  $('placement-hint').textContent=hint;$('placement-hint').dataset.error=String(!!err);status(err?hint:airport?'Flyplass · 430 × 100 m':'Ser det riktig ut? Trykk Bygg.');
 }
 $('find-airport').onclick=()=>{
  if(selected!=='airport'||activeBench||sharedBusy||shared?.pending)return;
- if(city.balance<CATALOG.airport.price){if(pending)updatePreview();status('Mangler '+fmt(CATALOG.airport.price-city.balance)+' kr.');return}
+ if(!FREE_BUILDING&&city.balance<CATALOG.airport.price){if(pending)updatePreview();status('Mangler '+fmt(CATALOG.airport.price-city.balance)+' kr.');return}
  const site=findAirportSite(city,pending||aim,angle);
  if(!site){status('Fant ingen stor nok ledig plass.');$('placement-hint').textContent='Fant ingen stor nok ledig plass. Prøv et annet område.';return}
  pending=site;angle=site.angle;aim.set(site.x,1,site.z);airportZoom();updatePreview();
@@ -273,7 +274,7 @@ function move(dt){
 $('settings').onclick=()=>{clearKeys();$('menu').hidden=false};$('close-menu').onclick=()=>{$('menu').hidden=true};
 $('quality').onchange=()=>{quality=$('quality').value;scale={low:.65,medium:.9,high:1.25,auto:.75}[quality];resize()};
 $('weather').onclick=()=>{weather=(weather+1)%5;const colors=['#b0d6e3','#152b45','#879ca7','#758f9f','#b7cbd2'];scene.background.set(colors[weather]);scene.fog.color.set(colors[weather]);ambient.intensity=[2.1,.65,1.4,1.3,1.8][weather];sun.intensity=[2,.2,.65,.4,.8][weather];particleMat.size=weather===3?.75:1.5;$('weather').textContent='Vær: '+['sol','natt','overskyet','regn','snø'][weather]};
-$('explore-grant').onclick=()=>{if(localCity||originalCity||activeBench||!storageOK||!grantExploration(city))return;save();showStats();$('menu').hidden=true;status('100 millioner ekstra! Bygg og utforsk.');sound.ping()};
+$('explore-grant').onclick=()=>{if(FREE_BUILDING||localCity||originalCity||activeBench||!storageOK||!grantExploration(city))return;save();showStats();$('menu').hidden=true;status('100 millioner ekstra! Bygg og utforsk.');sound.ping()};
 $('export-city').onclick=()=>{if(localCity){alert('Fellesbyen kan ikke eksporteres her.');return}if(originalCity){alert('Testbyen lagres ikke. Gå tilbake til din egen by først.');return}const url=URL.createObjectURL(new Blob([JSON.stringify(city,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ludd-city.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
 $('import-city').onchange=async e=>{if(localCity){e.target.value='';return}if(originalCity){alert('Gå tilbake til din egen by først.');e.target.value='';return}const f=e.target.files[0];if(!f)return;if(f.size>2000000){alert('Filen er for stor.');return}const imported=parseCity(await f.text());if(!imported){alert('Dette er ikke en gyldig byfil.');return}if(!localCity&&confirm('Erstatte byen med den lagrede byen?')){setMode('build');city=imported;storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}e.target.value=''};
 $('clear-city').onclick=()=>{if(localCity)return;if(originalCity){alert('Gå tilbake til din egen by først.');return}if(confirm('Slette den lokale byen og starte på nytt?')){setMode('build');city=newCity();storageOK=true;rebuild();showStats();save();clearPending();$('menu').hidden=true}};
@@ -310,7 +311,7 @@ function updateSharedUI(message){
  const me=shared.snapshot?.members.find(m=>m.id===shared.playerId);
  if(me){
   $('shared-role').textContent=me.role==='mayor'?'Du er ordfører':'Du er bybygger';
-  $('shared-wallet').textContent='Dine penger: '+fmt(me.wallet)+' kr';
+  $('shared-wallet').textContent=FREE_BUILDING?'Fri bygging · Din lønn: '+fmt(me.wallet)+' kr':'Dine penger: '+fmt(me.wallet)+' kr';
   const players=$('shared-player-list'),recipient=$('shared-recipient'),old=recipient.value;players.replaceChildren();recipient.replaceChildren();
   for(const [i,m] of shared.snapshot.members.entries()){
    const name=typeof m.nickname==='string'?m.nickname:'Spiller '+(i+1),li=document.createElement('li');li.textContent=name+(m.id===me.id?' (deg)':'')+(m.role==='mayor'?' · Ordfører':'');players.append(li);

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newCity,place,checkPlacement,explainPlacement,findAirportSite,airportAccess,snapLinePoint,grantExploration,parseCity,LAND} from '../src/city-state.js';
-test('airport costs exactly five million; explains occupied footprint and finds a valid site without purchase',()=>{
+test('airport is free in test mode; explains occupied footprint and finds a valid site',()=>{
  const c=newCity();c.balance=5000000;const h={id:1,kind:'house',x:-650,z:0,angle:0};c.objects.push(h);c.nextId=2;
  const original={kind:'airport',x:-650,z:0,angle:0};assert.match(explainPlacement(c,original),/hus/i);
  const site=findAirportSite(c,original,0);assert.ok(site);assert.equal(checkPlacement(c,site),'');assert.equal(c.balance,5000000);assert.equal(c.objects.length,1);
- assert.ok(place(c,site).ok);assert.equal(c.balance,0);assert.equal(c.objects.length,2);
+ assert.ok(place(c,site).ok);assert.equal(c.balance,5000000);assert.equal(c.objects.length,2);
 });
-test('airport outside land and insufficient balance have explicit diagnoses; search fits coast and access',()=>{
- const c=newCity();c.balance=4999999;const o={kind:'airport',x:0,z:0,angle:0};
- assert.match(explainPlacement(c,o),/Mangler 1 kr/);assert.equal(findAirportSite(c,o),null);
- c.balance=5000000;assert.match(explainPlacement(c,{...o,x:650,z:0}),/land/);
+test('airport at zero balance, land diagnosis and coast/access search',()=>{
+ const c=newCity();c.balance=0;const o={kind:'airport',x:0,z:0,angle:0};
+ assert.equal(explainPlacement(c,o),'');assert.ok(findAirportSite(c,o));assert.ok(place(c,o).ok);assert.equal(c.balance,0);
+ assert.match(explainPlacement(c,{...o,x:650,z:0}),/land/);
  const site=findAirportSite(c,{x:650,z:1900},Math.PI/4);assert.ok(site);assert.equal(checkPlacement(c,site),'');
  const a=airportAccess(site);assert.ok(a.x<LAND.maxX&&a.z<LAND.maxZ);
 });
