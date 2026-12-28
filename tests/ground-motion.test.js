@@ -11,7 +11,7 @@ test('full ground hull avoids rotated buildings, lakes and coast; safe spawn rec
  const spawn=safeGroundSpawn(i,-100,0,'drive');assert.ok(spawn&&!groundBlocked(i,spawn.x,spawn.z,groundRadius('drive')));
  const actor={x:-100,z:40,heading:0,speed:0};
  for(let n=0;n<600;n++)stepGround(actor,{up:true},'drive',1/60,i);
- assert.ok(actor.z>10);assert.ok(!groundBlocked(i,actor.x,actor.z,groundRadius('drive')));
+ assert.ok(actor.z>10);assert.equal(actor.speed,0);assert.ok(!groundBlocked(i,actor.x,actor.z,groundRadius('drive')));
 });
 test('roads allow higher arcade speed, reversing is gentle and intersections have clear markings',()=>{
  const road={id:1,kind:'road',x:-150,z:100,x2:-150,z2:-170},cross={id:2,kind:'road',x:-200,z:-50,x2:-100,z2:-50},i=index([road,cross]);
