@@ -78,3 +78,11 @@ test('sand remains below the city and clear of sea lanes, ridges outside playabl
  const mountains=ridges().geometry.attributes.position;
  for(let i=0;i<mountains.count;i++)assert.ok(Math.max(Math.abs(mountains.getX(i)),Math.abs(mountains.getZ(i)))>2000);
 });
+test('import rejects mismatched end faces spanning adjacent spatial cells',()=>{
+ const c=newCity();
+ assert.ok(place(c,{...up,z:60.05,z2:.05}).ok);
+ const flat={kind:'road',x:0,z:-.05,x2:0,z2:-60};
+ assert.ok(checkPlacement(c,flat));
+ c.objects.push({...flat,id:c.nextId++});
+ assert.equal(parseCity(JSON.stringify(c)),null);
+});

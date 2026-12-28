@@ -72,8 +72,9 @@ function rampConflict(a,b){
  return overlap(sa,sb)&&!connects(a,b)&&!connects(b,a);
 }
 function validObject(o){return !!o&&Object.hasOwnProperty.call(CATALOG,o.kind)&&validHeights(o)&&finite(o.x)&&finite(o.z)&&(isLine(o.kind)?finite(o.x2)&&finite(o.z2)&&roadLength(o)>=8&&roadLength(o)<=2000:finite(o.angle))}
+// Allow for the combined 0.6 m end-face margin across cell boundaries.
 function candidatesForShape(index,s){
- const ex=extent(s,[1,0]),ez=extent(s,[0,1]),out=new Set(),size=index.cellSize;
+ const ex=extent(s,[1,0])+.6,ez=extent(s,[0,1])+.6,out=new Set(),size=index.cellSize;
  for(let x=Math.floor((s.x-ex)/size);x<=Math.floor((s.x+ex)/size);x++)for(let z=Math.floor((s.z-ez)/size);z<=Math.floor((s.z+ez)/size);z++)
   for(const o of index.cells.get(x+','+z)||[])out.add(o);
  return out;
@@ -178,7 +179,15 @@ export function tickCity(city,seconds){
 export function parseCity(raw){
  try{const c=JSON.parse(raw);if(c.schema!==1||!Number.isSafeInteger(c.balance)||c.balance<0||!Number.isSafeInteger(c.day)||c.day<1||!finite(c.elapsed)||c.elapsed<0||c.elapsed>=DAY_SECONDS||!Array.isArray(c.objects)||c.objects.length>MAX_OBJECTS||!Number.isSafeInteger(c.nextId)||c.nextId<1)return null;
  const ids=new Set();for(const o of c.objects){if(!validObject(o)||!allowedLand(o,shape(o))||!Number.isSafeInteger(o.id)||o.id<1||o.id>=c.nextId||ids.has(o.id))return null;ids.add(o.id)}
- for(const road of c.objects)if(raised(road)&&c.objects.some(b=>b!==road&&rampConflict(road,b)))return null;
+ if(c.objects.some(raised)){
+  const index=createSpatialIndex(c);
+  for(const road of c.objects)if(raised(road)){
+   for(const b of candidatesForShape(index,shape(road))){
+    if(b===road||(raised(b)&&b.id<road.id))continue;
+    if(rampConflict(road,b))return null;
+   }
+  }
+ }
  return c;
  }catch{return null}
 }

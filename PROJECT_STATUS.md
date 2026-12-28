@@ -373,3 +373,36 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
 - Graphics 7a776ee passed 70 unit tests and peer browser (52326300791),
   shared and WebGL smoke (52326300877). Daylight city 35.8 FPS, p95 50.1 ms,
   37 calls / 22947 triangles, unchanged flight 37.3 FPS. Still above 40 ms.
+
+## 28 Dec 2026 – first drivable slopes and landscape
+- work/benchmark-hills-v1 (fb91d02 then 1efa1a9). Choose Vei, tap a
+  start and a free end at least 44 m away, press Opp and build. Tap to
+  extend at 4 m or use Ned to return to ground. Snapped heights are
+  automatic. New routes also connect to the side of a level road.
+- Optional road h0/h1 (0 or 4 metres) are relative to the old ground.
+  Missing fields mean flat. Six level metres at each end, max 1:8 grade.
+  city-state.js handles snapping, placement, load and server commands.
+  Spatial candidates include a margin at cell edges. A local synthetic
+  1500-ramp import went from 1211 to 77 ms after indexing (one run).
+  No DB changes. Existing public client remains local. Update server before
+  enabling remote builds, old server versions discard height fields.
+- city-art.js builds instanced decks and wedges. ground-motion.js samples
+  the same profile for walking, driving, cockpit, remote height and pitch.
+  Side entries into retaining walls are blocked. Flat rail crossings remain
+  unchanged. No level crossing on a ramp, bridge, tunnel, mid-slope T or
+  tight hairpin yet. The translucent preview approximates the two landings.
+- landscape.js adds a varying sand strip outside LAND within boat clearance
+  and low-cost ridges beyond the flyable area. The interior stays flat
+  except for roads. Do not move existing lots or airfields. Next stage
+  needs shared terrain sampling with flat pads for buildings and runways,
+  compatible old saves, rail grades and natural joins at variable heights.
+  Existing aircraft collision logic still does not model raised road decks.
+- fb91d02 passed 77 tests, peer, shared and browser smoke incl. building
+  a ramp and reloading. Run 52327377233 measured city 33.9 FPS, p95 50.1 ms,
+  38 calls and 29327 triangles. Flight 35.1 FPS. The demo route still uses
+  200 residences and flat roads. Ramp transit tested separately. 1efa1a9
+  scales facade distance and altitude with resolution and adds a forward
+  clearance probe. 180 headings tested locally up, across and down.
+- Local JavaScriptCoreGTK ran the bundled road save/load, car traversal and
+  landscape checks. This does not test WebGL in iOS Safari. Physical iPad
+  measurements and visual review on device remain open. Free build stays on.
