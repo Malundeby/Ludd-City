@@ -290,3 +290,10 @@ Kanonisk repo valgt av eier: Malundeby/Ludd-City. Tidligere lokal kode, byggepla
   Neon changes. Remaining: road/airport usability, vehicle ride sharing
   and permission/ownership policy, more detailed models, verified audio
   and real-device measurement. Track exact build when collecting reports.
+
+## Exact build measurement checkpoint – 28 Dec
+- Both 60-second exported reports now contain schema 2, exact CI Git SHA, screen/DPR, canvas and WebGL version. Local non-CI builds are labeled local; no telemetry upload.
+- Build ed761d2de41b45270d3007164d2e1dc6121fa0e0: 58 unit tests, build, shared browser smoke and two full benchmarks passed as tests (workflow 52243915171).
+- Software Chromium city: 38.1 FPS, p95 50ms, 23 draw calls, 11045 triangles. Separate flight: 35.4 FPS, p95 50.1ms, 22 draw calls, 10703 triangles. Both fail the frame-pacing target; NOT physical iPad results.
+- Local snapshot of main reconstructed using GitHub files; 58 local tests/build passed. System Chromium binary missing, so actual browsers tested in GitHub Actions.
+- User feedback: airport placement is red without clear cause; prioritize fit-to-view, specific validation and find-free-site; connected free-form roads and access, improved look later. Add optional one-time local 100 million exploration bonus when these improvements are ready.
