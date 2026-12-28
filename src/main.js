@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import './style.css';
+import {SHORT_BUILD,benchmarkMetadata} from './build-info.js';
 import {STEP,newFlight,advance,benchmarkPose,summarize,adaptScale} from './flight.js';
 const $=id=>document.getElementById(id), canvas=$('world');
+$('fly-build-id').textContent=SHORT_BUILD;
 const notice=message=>{$('notice').textContent=message;$('notice').hidden=!message};
 let renderer;
 try{
@@ -136,7 +138,7 @@ function lockTest(on){$('quality').disabled=on;$('camera').disabled=on;$('power'
 function cancelTest(message){if(!activeTest)return;activeTest=null;lockTest(false);$('result').textContent=message;}
 $('benchmark').onclick=()=>{if(activeTest){cancelTest('Test avbrutt.');return;}started=true;$('intro').hidden=true;paused=false;$('pause').textContent='Pause';state=newFlight();accum=0;simTime=0;mode=0;orbitYaw=orbitPitch=0;$('camera').textContent='Kamera: ute';clearKeys();frameWindow=[];lastStats=lastAdjust=last=performance.now();activeTest={start:last,frames:[],maxTriangles:0,maxCalls:0,scales:new Set(),quality,route:'ellipse-v2'};lastReport=null;$('export').hidden=true;lockTest(true);$('result').textContent='Automatisk flyrute: varmer opp 5 sek.';notice('');};
 function finishTest(){const test=activeTest;const summary=summarize(test.frames);if(!summary){cancelTest('Ingen gyldige bilder målt. Prøv igjen.');return;}
- lastReport={version:'0.1.1',route:test.route,date:new Date().toISOString(),screen:{width:screen.width,height:screen.height,dpr:devicePixelRatio},canvas:{width:canvas.width,height:canvas.height},quality:test.quality,scales:[...test.scales],webgl:'2',houses:lot.length,durationSeconds:60,...summary,maxTriangles:test.maxTriangles,maxDrawCalls:test.maxCalls};
+ lastReport={...benchmarkMetadata(screen,canvas,devicePixelRatio),version:'0.1.1',route:test.route,date:new Date().toISOString(),quality:test.quality,scales:[...test.scales],houses:lot.length,durationSeconds:60,...summary,maxTriangles:test.maxTriangles,maxDrawCalls:test.maxCalls};
  const pass=summary&&summary.averageFps>=30&&summary.p95FrameMs<=40&&summary.over50ms<=test.frames.length*.05&&test.maxCalls<=100&&test.maxTriangles<=150000;
  lastReport.performanceTargetMet=!!pass;activeTest=null;lockTest(false);$('result').textContent=(pass?'Målet nådd':'Målet ikke nådd')+'\n'+summary.averageFps+' FPS · 95% ≤ '+summary.p95FrameMs+' ms\n'+test.maxCalls+' tegnekall · '+test.maxTriangles.toLocaleString('nb-NO')+' trekanter';$('export').hidden=false;}
 $('export').onclick=()=>{if(!lastReport)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastReport,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='flytest-resultat.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)};
